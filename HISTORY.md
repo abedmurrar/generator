@@ -1,11 +1,14 @@
-4.16.1-fork.0 / unreleased
-==========================
+Unreleased (fork)
+=================
 
   * Fork of express-generator at abedmurrar/generator, from upstream's master
     (65 commits after 4.16.1)
     (expressjs/generator, by TJ Holowaychuk and contributors, MIT License)
   * Strict TypeScript in `src/`, compiled to CommonJS in `bin/express-cli.js`
   * Requires Node.js 22 or newer
+  * Published to npm as `@abedmurrar/express-generator`, from a version tag by
+    `.github/workflows/release.yml` with provenance (RELEASING.md); the
+    command is still `express`
   * One dependency, ejs 7, down from five: `util.parseArgs` in place of
     minimist, `fs.mkdirSync` in place of mkdirp, an extension check in place
     of minimatch, and a sort in place of sorted-object
