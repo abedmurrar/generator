@@ -23,6 +23,20 @@ var app = express();
 <% if (view.render) { -%>
 app.engine('<%- view.engine %>', <%- view.render %>);
 <% } -%>
+<% if (dust) { -%>
+// dustjs-linkedin has no Express engine: each view is compiled once, and on
+// each render in development
+app.engine('dust', async function(file, options, callback) {
+  try {
+    if (!dust.cache[file] || app.get('env') === 'development') {
+      dust.loadSource(dust.compile(await fs.readFile(file, 'utf8'), file));
+    }
+    dust.render(file, options, callback);
+  } catch (err) {
+    callback(err);
+  }
+});
+<% } -%>
 app.set('views', path.join(__dirname, 'views'));
 app.set('view engine', '<%- view.engine %>');
 
@@ -31,6 +45,20 @@ app.set('view engine', '<%- view.engine %>');
 app.use(<%- use %>);
 <% }); -%>
 
+<% if (less) { -%>
+// compile the Less stylesheet: on each request in development, once otherwise
+var css;
+
+app.get('/stylesheets/style.css', async function(req, res) {
+  if (css === undefined || req.app.get('env') === 'development') {
+    var file = path.join(__dirname, 'public', 'stylesheets', 'style.less');
+    var result = await less.render(await fs.readFile(file, 'utf8'), { filename: file });
+    css = result.css;
+  }
+  res.type('css').send(css);
+});
+
+<% } -%>
 <% if (sass) { -%>
 // compile the Sass stylesheet: on each request in development, once otherwise
 var css;

@@ -278,6 +278,8 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   app.locals.uses = uses
   app.locals.path = !options.api
   app.locals.sass = false
+  app.locals.less = false
+  app.locals.dust = false
 
   // Request logger
   imports.push({ name: 'logger', module: 'morgan' })
@@ -387,10 +389,13 @@ function createApplication(name: string, dir: string, options: Options, done: (c
       untyped.push('node-compass')
       break
     case 'less':
-      imports.push({ name: 'lessMiddleware', module: 'less-middleware' })
-      uses.push(`lessMiddleware(path.join(${dirname}, 'public'))`)
-      pkg.dependencies['less-middleware'] = '^3.1.0'
-      devDependencies['@types/less-middleware'] = '^2.0.36'
+      // less-middleware pins less 3, whose dependencies have a critical
+      // advisory: the app compiles with less 4 on request, as for sass
+      imports.push({ name: 'fs', module: 'node:fs/promises' })
+      imports.push({ name: 'less', module: 'less' })
+      app.locals.less = true
+      pkg.dependencies.less = '^4.9.1'
+      devDependencies['@types/less'] = '^3.0.8'
       break
     case 'sass':
       // the sass package has no middleware: the app compiles on request
@@ -420,13 +425,14 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   let view: ViewLocals | false
   switch (options.view) {
     case 'dust':
-      imports.push({ name: 'adaro', module: 'adaro' })
-      view = {
-        engine: 'dust',
-        render: 'adaro.dust()'
-      }
-      pkg.dependencies.adaro = '^1.0.4'
-      untyped.push('adaro')
+      // adaro pins dustjs-linkedin 2.7, whose prototype pollution advisory
+      // 3.0 fixes: the app renders with dustjs-linkedin itself
+      if (!imports.some((imp) => imp.name === 'fs')) imports.push({ name: 'fs', module: 'node:fs/promises' })
+      imports.push({ name: 'dust', module: 'dustjs-linkedin' })
+      app.locals.dust = true
+      view = { engine: 'dust' }
+      pkg.dependencies['dustjs-linkedin'] = '^3.0.1'
+      untyped.push('dustjs-linkedin')
       break
     case 'ejs':
       view = { engine: 'ejs' }
@@ -737,19 +743,6 @@ function main(options: Options, done: (code: number) => void): void {
     if (options.css === 'compass') {
       warning(
         "the compass css engine is deprecated: Compass is no longer maintained, and needs Ruby\nuse `--css=sass' or `--help' for additional options"
-      )
-    }
-
-    // Engines whose production dependencies have high or critical advisories
-    if (options.view === 'dust') {
-      warning(
-        "the dust view engine has a known vulnerability: adaro depends on dustjs-linkedin 2.7, which has a high severity\nprototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and neither is maintained\nuse `--view=pug' or `--help' for additional options"
-      )
-    }
-
-    if (options.css === 'less') {
-      warning(
-        "the less css engine has a known vulnerability: less-middleware depends on less 3, which depends on the deprecated\nrequest package and a form-data with a critical advisory (GHSA-fjxv-7rqg-78g4)\nuse `--css=sass' or `--help' for additional options"
       )
     }
 
