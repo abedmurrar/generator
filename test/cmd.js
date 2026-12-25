@@ -302,13 +302,10 @@ describe('express(1)', () => {
       })
     })
 
-    describeCss('less', {
-      file: 'style.less',
-      dependency: 'less-middleware',
-      warnings: [
-        "the less css engine has a known vulnerability: less-middleware depends on less 3, which depends on the deprecated\nrequest package and a form-data with a critical advisory (GHSA-fjxv-7rqg-78g4)\nuse `--css=sass' or `--help' for additional options"
-      ]
-    })
+    // less 4, which has no middleware: the app compiles the stylesheet on
+    // request (less-middleware pins less 3, whose dependencies have a
+    // critical advisory)
+    describeCss('less', { file: 'style.less', dependency: 'less' })
     // the sass package, which has no middleware: the app compiles the
     // stylesheet on request (upstream's node-sass 4 does not install on
     // Node.js 22+)
@@ -579,14 +576,9 @@ describe('express(1)', () => {
       })
     })
 
-    describeEngine('dust', {
-      count: 15,
-      dependency: 'adaro',
-      templates: ['error', 'index'],
-      warnings: [
-        "the dust view engine has a known vulnerability: adaro depends on dustjs-linkedin 2.7, which has a high severity\nprototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and neither is maintained\nuse `--view=pug' or `--help' for additional options"
-      ]
-    })
+    // dustjs-linkedin 3 itself, with an engine in app.js (adaro pins 2.7,
+    // which has a prototype pollution advisory)
+    describeEngine('dust', { count: 15, dependency: 'dustjs-linkedin', templates: ['error', 'index'] })
     describeEngine('ejs', { count: 15, dependency: 'ejs', templates: ['error', 'index'] })
     describeEngine('hbs', { count: 16, dependency: 'hbs', templates: ['error', 'index', 'layout'] })
     describeEngine('hjs', {

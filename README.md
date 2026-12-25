@@ -118,8 +118,8 @@ has `noEmit`, `allowImportingTsExtensions` (imports name `.ts` files),
 `erasableSyntaxOnly` (only syntax Node.js can strip: no enums or namespaces),
 `verbatimModuleSyntax` and `strict`. `npm run typecheck` runs `tsc`, with
 Express's own types and the `@types` packages of the other dependencies;
-modules.d.ts declares the few imported packages that have no types (adaro
-for `--view dust`, node-compass for `--css compass`).
+modules.d.ts declares the few imported packages that have no types
+(dustjs-linkedin for `--view dust`, node-compass for `--css compass`).
 
 ### Docker (`--docker`)
 
@@ -127,35 +127,33 @@ The Dockerfile runs `npm ci --omit=dev`, which needs package-lock.json: run
 `npm install` once before `docker build`. CI builds and runs the images of a
 `--docker` app and a `--ts --docker` app.
 
-### Sass (`--css sass`)
+### Sass and Less (`--css sass`, `--css less`)
 
-The `sass` package has no Express middleware, so the app has a route for
-`/stylesheets/style.css` that compiles `style.sass`: on each request in
-development, and once, then from memory, otherwise. A Sass error goes to the
-error handler.
+Neither `sass` nor `less` 4 has an Express middleware, so the app has a route
+for `/stylesheets/style.css` that compiles `style.sass` or `style.less`: on
+each request in development, and once, then from memory, otherwise. A
+compile error goes to the error handler. (less-middleware, which upstream
+uses, pins less 3, whose dependencies have a critical advisory.)
+
+### Dust (`--view dust`)
+
+dustjs-linkedin has no Express engine of its own, so app.js registers one:
+it compiles each view once (on each render in development) and renders it.
+adaro, which upstream uses, pins dustjs-linkedin 2.7, whose prototype
+pollution advisory (GHSA-c6rp-wrp9-qr4q) is fixed in 3.0.
 
 ### View engines
 
 Each engine's current npm version installs and renders the generated views on
 Node.js 22, 24 and 26 with Express 5 (CI checks it). jade is deprecated (npm
-marks it so: it was renamed to pug), and `--view jade` says so. adaro
-(`dust`), hjs (`hjs`) and vash (`vash`) work but have had no release in years.
+marks it so: it was renamed to pug), and `--view jade` says so. hjs (`hjs`)
+and vash (`vash`) work but have had no release in years.
 
 ### Known vulnerabilities
 
-`npm audit --omit=dev` finds nothing in the default app, but finds advisories
-with no fixed release in two engines' production dependencies, and the CLI
-warns when they are chosen:
-
-  * `--view dust`: adaro 1.0.4 depends on dustjs-linkedin 2.7, which has a
-    high severity prototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and on
-    old chokidar, braces and decode-uri-component with high severity denial
-    of service advisories
-  * `--css less`: less-middleware 3.1.0 depends on less 3.9, which depends on
-    the deprecated `request` package and a form-data with a critical advisory
-    (GHSA-fjxv-7rqg-78g4)
-
-`--view pug` and `--css sass` have none.
+`npm audit --omit=dev` finds nothing in the default app, nor in
+dustjs-linkedin 3.0.1 and less 4.9.1, which `--view dust` and `--css less`
+now use in place of adaro and less-middleware.
 
 ## Testing
 

@@ -22,10 +22,6 @@ const TS_ROUTES = ['routes', 'routes/index.ts', 'routes/users.ts']
 const JS_APP = ['app.js', 'bin', 'bin/www', 'package.json']
 const TS_APP = ['app.ts', 'bin', 'bin/www.ts', 'package.json', 'tsconfig.json']
 const TS_TYPES = ['@types/debug', '@types/morgan', '@types/node', 'typescript']
-const DUST_WARNING =
-  "the dust view engine has a known vulnerability: adaro depends on dustjs-linkedin 2.7, which has a high severity\nprototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and neither is maintained\nuse `--view=pug' or `--help' for additional options"
-const LESS_WARNING =
-  "the less css engine has a known vulnerability: less-middleware depends on less 3, which depends on the deprecated\nrequest package and a form-data with a critical advisory (GHSA-fjxv-7rqg-78g4)\nuse `--css=sass' or `--help' for additional options"
 
 const VIEW_REQUESTS = [
   ['should respond to HTTP request', '/', 200, /<title>Express<\/title>/],
@@ -317,13 +313,18 @@ describe('express(1) new options', () => {
       'Dockerfile',
       '.dockerignore'
     ],
-    warnings: [DUST_WARNING, LESS_WARNING],
+    warnings: [],
     type: 'module',
     scripts: { start: 'node ./bin/www.ts', dev: 'node --watch ./bin/www.ts', typecheck: 'tsc' },
-    devDependencies: [...TS_TYPES, '@types/cookie-parser', '@types/http-errors', '@types/less-middleware'],
+    devDependencies: [...TS_TYPES, '@types/cookie-parser', '@types/http-errors', '@types/less'],
     contents: {
-      'app.ts': [/^import adaro from 'adaro';$/m, /lessMiddleware\(path\.join\(import\.meta\.dirname, 'public'\)\)/],
-      'modules.d.ts': [/^declare module 'adaro';$/m],
+      'app.ts': [
+        /^import dust from 'dustjs-linkedin';$/m,
+        /^import fs from 'node:fs\/promises';$/m,
+        /dust\.loadSource\(dust\.compile\(await fs\.readFile\(file, 'utf8'\), file\)\);/,
+        /await less\.render\(await fs\.readFile\(file, 'utf8'\), \{ filename: file \}\)/
+      ],
+      'modules.d.ts': [/^declare module 'dustjs-linkedin';$/m],
       Dockerfile: [/^CMD \["node", "\.\/bin\/www\.ts"\]$/m]
     },
     install: { typecheck: true, requests: STYLESHEET_REQUESTS }

@@ -1,6 +1,15 @@
 Unreleased (fork)
 =================
 
+  * `--view dust` renders with dustjs-linkedin 3 itself, through an engine in
+    app.js, in place of adaro, which pins dustjs-linkedin 2.7 and its
+    prototype pollution advisory (GHSA-c6rp-wrp9-qr4q); views are compiled
+    once, and on each render in development
+  * `--css less` compiles `style.less` with less 4 on request, as `--css sass`
+    does, in place of less-middleware, which pins less 3 and its dependencies'
+    critical advisory (GHSA-fjxv-7rqg-78g4)
+  * Neither option warns of a vulnerability any more: `npm audit --omit=dev`
+    finds none in either
   * `package.json` has `bin` and `repository` in the form npm writes (`npm pkg fix`):
     publishing 5.0.0 warned that it "removed" the `bin` script, which it had
     only rewritten from `./bin/express-cli.js` to `bin/express-cli.js`
