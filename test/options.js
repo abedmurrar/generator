@@ -56,7 +56,7 @@ describe('express(1) new options', () => {
       'routes/index.js': [/^export default router;$/m],
       'test/app.test.js': [/^import app from '\.\.\/app\.js';$/m, /app\.listen\(0\)/, /<title>Express<\\\/title>/]
     },
-    output: [/\$ npm test/],
+    output: [/[$>] npm test/],
     install: { npmTest: true, requests: VIEW_REQUESTS }
   })
 
@@ -80,7 +80,7 @@ describe('express(1) new options', () => {
       'test/app.test.ts': [/^import app from '\.\.\/app\.ts';$/m]
     },
     tsconfig: true,
-    output: [/\$ npm run typecheck/, /\$ npm test/],
+    output: [/[$>] npm run typecheck/, /[$>] npm test/],
     install: { typecheck: true, npmTest: true, requests: VIEW_REQUESTS }
   })
 
@@ -164,7 +164,7 @@ describe('express(1) new options', () => {
       ],
       '.dockerignore': [/^node_modules$/m]
     },
-    output: [/\$ docker build -t express-1-docker \./]
+    output: [/[$>] docker build -t express-1-docker \./]
   })
 
   describeApp(['--ts', '--view', 'dust', '--css', 'less', '--docker'], {
@@ -401,6 +401,7 @@ function describeApp(args, spec) {
     }
 
     if (spec.output) {
+      // the prompt is `>` when launched from cmd.exe (Windows CI), else `$`
       it('should print the instructions', () => {
         for (const pattern of spec.output) assert.ok(pattern.test(ctx.stdout), `output should match ${pattern}`)
       })
