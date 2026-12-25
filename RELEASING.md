@@ -41,8 +41,10 @@ From then on, the release workflow publishes with a short-lived token npm issues
 3. Push the commit and the tag:
 
    ```sh
-   git push origin master --follow-tags
+   git push origin master v<version>
    ```
+
+   Push the tag by name. GitHub starts no workflow for tags when more than three arrive in one push, and `--follow-tags` also pushes any of upstream's annotated tags the remote lacks. Pushing v5.0.0 with `--follow-tags` made no tag event in the repository's event list, and no release run.
 
 4. `.github/workflows/release.yml` runs CI on the tag (every test job, the Docker images job, lint and types), checks that the tag matches `package.json`, builds `bin/express-cli.js`, checks the package holds it and the templates, publishes with provenance (to the `next` dist-tag for prereleases, `latest` otherwise), and creates the GitHub release, whose text links to that version's section of HISTORY.md at the tag.
 
