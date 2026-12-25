@@ -31,14 +31,23 @@ module.exports.testEnvironments = testEnvironments
 /**
  * The install, the npm scripts and `npm start` of a generated app in
  * `ctx.dir`: `spec.typecheck` runs `npm run typecheck`, `spec.npmTest` runs
- * `npm test`, and `spec.requests` are made to the started app (see
- * describeNpmStart()). In CI only: see README.md.
+ * `npm test`, `spec.requests` are made to the app started in development,
+ * and `spec.production` to the app started with NODE_ENV=production (see
+ * describeNpmStart()). `spec.throwingRoute` first adds GET /users/throw,
+ * which throws an error with an internal message (see addThrowingRoute()).
+ * In CI only: see README.md.
  */
 
 function describeInstalledApp(ctx, spec) {
   it('should have installable dependencies', { timeout: NPM_INSTALL_TIMEOUT }, async () => {
     await npm(ctx.dir, 'install')
   })
+
+  if (spec.throwingRoute) {
+    it('should take a route that throws', () => {
+      addThrowingRoute(ctx.dir)
+    })
+  }
 
   if (spec.typecheck) {
     it('should pass npm run typecheck', { timeout: NPM_SCRIPT_TIMEOUT }, async () => {
@@ -55,22 +64,57 @@ function describeInstalledApp(ctx, spec) {
   }
 
   if (spec.requests) {
-    describeNpmStart(ctx, spec.requests)
+    describeNpmStart(ctx, spec.requests, { NODE_ENV: 'development' })
+  }
+
+  if (spec.production) {
+    describeNpmStart(ctx, spec.production, { NODE_ENV: 'production' })
   }
 }
 
 /**
- * Upstream's `npm start` suite: start the installed app, make each request
- * [title, path, status, body pattern], then stop the app. Skipped, with the
- * reason, when `skip` is given.
+ * The message of the error GET /users/throw throws.
  */
 
-function describeNpmStart(ctx, requests, skip) {
-  describe('npm start', { skip }, () => {
+const INTERNAL_MESSAGE = 'an internal message'
+
+module.exports.INTERNAL_MESSAGE = INTERNAL_MESSAGE
+
+/**
+ * Add GET /users/throw to the users router of the app in `dir`: a route
+ * that throws an error with INTERNAL_MESSAGE, like a bug or a failed
+ * database call would.
+ */
+
+function addThrowingRoute(dir) {
+  const file = ['routes/users.js', 'routes/users.ts'].map((name) => path.join(dir, name)).find(fs.existsSync)
+  const text = fs.readFileSync(file, 'utf8')
+  const route = `router.get('/throw', function () {\n  throw new Error('${INTERNAL_MESSAGE}');\n});\n\n`
+  const exportLine = /^(module\.exports = router;|export default router;)$/m
+
+  assert.ok(exportLine.test(text), `${file} should export the router`)
+  fs.writeFileSync(file, text.replace(exportLine, `${route}$1`))
+}
+
+/**
+ * Upstream's `npm start` suite: start the installed app, with the variables
+ * in `env` when given, make each request [title, path, status, body
+ * pattern], or run each step [title, async (app, ctx) => {}], then stop the
+ * app.
+ */
+
+function describeNpmStart(ctx, requests, env) {
+  const title = env
+    ? `npm start (${Object.entries(env)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(' ')})`
+    : 'npm start'
+
+  describe(title, () => {
     let app
 
     before(() => {
-      app = new AppRunner(ctx.dir)
+      app = new AppRunner(ctx.dir, env)
     })
 
     after(() => app.stop(), { timeout: APP_START_STOP_TIMEOUT })
@@ -80,6 +124,11 @@ function describeNpmStart(ctx, requests, skip) {
     })
 
     for (const [title, pathname, status, body] of requests) {
+      if (typeof pathname === 'function') {
+        it(title, () => pathname(app, ctx))
+        continue
+      }
+
       it(title, async () => {
         const res = await fetch(app.url(pathname))
         const text = await res.text()

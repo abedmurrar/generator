@@ -27,6 +27,13 @@ const EXPRESS_VERSION = 'npm:@abedmurrar/express@^5.4.1'
 const NODE_VERSION = '>=22.18'
 
 /**
+ * The values `--view` and `--css` take.
+ */
+
+const VIEW_ENGINES: readonly string[] = ['dust', 'ejs', 'hbs', 'hjs', 'jade', 'pug', 'twig', 'vash']
+const CSS_ENGINES: readonly string[] = ['less', 'stylus', 'compass', 'sass']
+
+/**
  * The command line, as parsed by parseArguments().
  */
 
@@ -673,6 +680,14 @@ function main(options: Options, done: (code: number) => void): void {
     usage()
     error("option `-v, --view <engine>' argument missing")
     done(1)
+  } else if (typeof options.view === 'string' && !VIEW_ENGINES.includes(options.view)) {
+    usage()
+    error(unknownEngine('-v, --view <engine>', options.view, VIEW_ENGINES))
+    done(1)
+  } else if (typeof options.css === 'string' && !CSS_ENGINES.includes(options.css)) {
+    usage()
+    error(unknownEngine('-c, --css <engine>', options.css, CSS_ENGINES))
+    done(1)
   } else if (conflict) {
     usage()
     error(`option \`--api' cannot be used with \`${conflict}'\nan API app has no views and no css`)
@@ -722,6 +737,19 @@ function main(options: Options, done: (code: number) => void): void {
     if (options.css === 'compass') {
       warning(
         "the compass css engine is deprecated: Compass is no longer maintained, and needs Ruby\nuse `--css=sass' or `--help' for additional options"
+      )
+    }
+
+    // Engines whose production dependencies have high or critical advisories
+    if (options.view === 'dust') {
+      warning(
+        "the dust view engine has a known vulnerability: adaro depends on dustjs-linkedin 2.7, which has a high severity\nprototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and neither is maintained\nuse `--view=pug' or `--help' for additional options"
+      )
+    }
+
+    if (options.css === 'less') {
+      warning(
+        "the less css engine has a known vulnerability: less-middleware depends on less 3, which depends on the deprecated\nrequest package and a form-data with a critical advisory (GHSA-fjxv-7rqg-78g4)\nuse `--css=sass' or `--help' for additional options"
       )
     }
 
@@ -843,6 +871,14 @@ function sortedObject(obj: Record<string, string>): Record<string, string> {
 }
 
 /**
+ * The error for an unknown `--view` or `--css` value.
+ */
+
+function unknownEngine(option: string, value: string, engines: readonly string[]): string {
+  return `option \`${option}' has an unknown engine \`${value}'\nuse one of: ${engines.join(', ')}`
+}
+
+/**
  * Display the usage.
  */
 
@@ -856,12 +892,10 @@ function usage(): void {
   console.log('        --pug            add pug engine support')
   console.log('        --hbs            add handlebars engine support')
   console.log('    -H, --hogan          add hogan.js engine support')
-  console.log(
-    '    -v, --view <engine>  add view <engine> support (dust|ejs|hbs|hjs|jade|pug|twig|vash) (defaults to pug)'
-  )
+  console.log(`    -v, --view <engine>  add view <engine> support (${VIEW_ENGINES.join('|')}) (defaults to pug)`)
   console.log('        --no-view        use static html instead of view engine')
   console.log(
-    '    -c, --css <engine>   add stylesheet <engine> support (less|stylus|compass|sass) (defaults to plain css)'
+    `    -c, --css <engine>   add stylesheet <engine> support (${CSS_ENGINES.join('|')}) (defaults to plain css)`
   )
   console.log('        --api            generate a JSON API app (no views, public files or css)')
   console.log('        --esm            use ES modules (import and export)')

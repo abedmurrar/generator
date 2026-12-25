@@ -302,7 +302,13 @@ describe('express(1)', () => {
       })
     })
 
-    describeCss('less', { file: 'style.less', dependency: 'less-middleware' })
+    describeCss('less', {
+      file: 'style.less',
+      dependency: 'less-middleware',
+      warnings: [
+        "the less css engine has a known vulnerability: less-middleware depends on less 3, which depends on the deprecated\nrequest package and a form-data with a critical advisory (GHSA-fjxv-7rqg-78g4)\nuse `--css=sass' or `--help' for additional options"
+      ]
+    })
     // the sass package, which has no middleware: the app compiles the
     // stylesheet on request (upstream's node-sass 4 does not install on
     // Node.js 22+)
@@ -573,7 +579,14 @@ describe('express(1)', () => {
       })
     })
 
-    describeEngine('dust', { count: 15, dependency: 'adaro', templates: ['error', 'index'] })
+    describeEngine('dust', {
+      count: 15,
+      dependency: 'adaro',
+      templates: ['error', 'index'],
+      warnings: [
+        "the dust view engine has a known vulnerability: adaro depends on dustjs-linkedin 2.7, which has a high severity\nprototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and neither is maintained\nuse `--view=pug' or `--help' for additional options"
+      ]
+    })
     describeEngine('ejs', { count: 15, dependency: 'ejs', templates: ['error', 'index'] })
     describeEngine('hbs', { count: 16, dependency: 'hbs', templates: ['error', 'index', 'layout'] })
     describeEngine('hjs', {
@@ -599,8 +612,9 @@ describe('express(1)', () => {
 })
 
 /**
- * Upstream's `--css <engine>` suite: the files, the dependency, the install,
- * and `npm start` serving the compiled stylesheet.
+ * Upstream's `--css <engine>` suite: the files, the warnings (none unless
+ * `spec.warnings`), the dependency, the install, and `npm start` serving
+ * the compiled stylesheet.
  */
 
 function describeCss(engine, spec) {
@@ -608,9 +622,10 @@ function describeCss(engine, spec) {
     const ctx = setupTestEnvironment(`express(1) --css engine ${engine}`)
 
     it(`should create basic app with ${engine} files`, async () => {
-      const { stdout } = await run(ctx.dir, ['--css', engine])
+      const { stdout, warnings } = await run(ctx.dir, ['--css', engine])
       ctx.files = utils.parseCreatedFiles(stdout, ctx.dir)
       assert.strictEqual(ctx.files.length, 16, 'should have 16 files')
+      assert.deepStrictEqual(warnings, spec.warnings || [])
     })
 
     itShouldHaveBasicFiles(ctx)

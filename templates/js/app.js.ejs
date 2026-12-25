@@ -2,6 +2,9 @@
 var createError = require('http-errors');
 <% } -%>
 var express = require('express');
+<% if (errors) { -%>
+var http = require('http');
+<% } -%>
 <% if (path) { -%>
 var path = require('path');
 <% } -%>
@@ -29,10 +32,15 @@ app.use(<%- use %>);
 <% }); -%>
 
 <% if (sass) { -%>
-// compile the Sass stylesheet on each request
+// compile the Sass stylesheet: on each request in development, once otherwise
+var css;
+
 app.get('/stylesheets/style.css', async function(req, res) {
-  var result = await sass.compileAsync(path.join(__dirname, 'public', 'stylesheets', 'style.sass'));
-  res.type('css').send(result.css);
+  if (css === undefined || req.app.get('env') === 'development') {
+    var result = await sass.compileAsync(path.join(__dirname, 'public', 'stylesheets', 'style.sass'));
+    css = result.css;
+  }
+  res.type('css').send(css);
 });
 
 <% } -%>
@@ -50,12 +58,17 @@ app.use(function(req, res, next) {
 <% if (errors === 'json') { -%>
 // error handler
 app.use(function(err, req, res, next) {
-  // only providing the stack in development
-  res.status(err.status || 500);
+  var status = err.status || 500;
+  var development = req.app.get('env') === 'development';
+
+  // the stack only in development; elsewhere only the message of an error
+  // made to be shown (err.expose, like a 404's), and the standard message
+  // of the status otherwise (like a 500's)
+  res.status(status);
   res.json({
     error: {
-      message: err.message,
-      stack: req.app.get('env') === 'development' ? err.stack : undefined
+      message: development || err.expose ? err.message : http.STATUS_CODES[status],
+      stack: development ? err.stack : undefined
     }
   });
 });
@@ -63,12 +76,17 @@ app.use(function(err, req, res, next) {
 <% } else if (errors) { -%>
 // error handler
 app.use(function(err, req, res, next) {
-  // set locals, only providing error in development
-  res.locals.message = err.message;
-  res.locals.error = req.app.get('env') === 'development' ? err : {};
+  var status = err.status || 500;
+  var development = req.app.get('env') === 'development';
+
+  // set locals: the error and its message in development; elsewhere only
+  // the message of an error made to be shown (err.expose, like a 404's),
+  // and the standard message of the status otherwise (like a 500's)
+  res.locals.message = development || err.expose ? err.message : http.STATUS_CODES[status];
+  res.locals.error = development ? err : {};
 
   // render the error page
-  res.status(err.status || 500);
+  res.status(status);
   res.render('error');
 });
 

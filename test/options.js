@@ -10,7 +10,7 @@ const assert = require('node:assert')
 const fs = require('node:fs')
 const path = require('node:path')
 const { describe, it } = require('node:test')
-const { describeInstalledApp, readPackage, run, runRaw, testEnvironments } = require('./support/cli')
+const { INTERNAL_MESSAGE, describeInstalledApp, readPackage, run, runRaw, testEnvironments } = require('./support/cli')
 const utils = require('./support/utils')
 
 const setupTestEnvironment = testEnvironments()
@@ -22,10 +22,25 @@ const TS_ROUTES = ['routes', 'routes/index.ts', 'routes/users.ts']
 const JS_APP = ['app.js', 'bin', 'bin/www', 'package.json']
 const TS_APP = ['app.ts', 'bin', 'bin/www.ts', 'package.json', 'tsconfig.json']
 const TS_TYPES = ['@types/debug', '@types/morgan', '@types/node', 'typescript']
+const DUST_WARNING =
+  "the dust view engine has a known vulnerability: adaro depends on dustjs-linkedin 2.7, which has a high severity\nprototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and neither is maintained\nuse `--view=pug' or `--help' for additional options"
+const LESS_WARNING =
+  "the less css engine has a known vulnerability: less-middleware depends on less 3, which depends on the deprecated\nrequest package and a form-data with a critical advisory (GHSA-fjxv-7rqg-78g4)\nuse `--css=sass' or `--help' for additional options"
 
 const VIEW_REQUESTS = [
   ['should respond to HTTP request', '/', 200, /<title>Express<\/title>/],
-  ['should generate a 404', '/does_not_exist', 404, /<h1>Not Found<\/h1>/]
+  ['should generate a 404', '/does_not_exist', 404, /<h1>Not Found<\/h1>/],
+  ['should show the message of an internal error', '/users/throw', 500, new RegExp(`<h1>${INTERNAL_MESSAGE}</h1>`)]
+]
+// outside development, a 500 shows the standard message, not the error's
+const VIEW_PRODUCTION_REQUESTS = [
+  ['should generate a 404', '/does_not_exist', 404, /<h1>Not Found<\/h1>/],
+  [
+    'should hide the message of an internal error',
+    '/users/throw',
+    500,
+    withoutInternalMessage(/<h1>Internal Server Error<\/h1>/)
+  ]
 ]
 const STYLESHEET_REQUESTS = [
   ['should respond to HTTP request', '/', 200, /<title>Express<\/title>/],
@@ -38,7 +53,91 @@ const API_REQUESTS = [
     200,
     /^\[\{"id":1,"name":"Ada Lovelace"\},\{"id":2,"name":"Alan Turing"\}\]$/
   ],
-  ['should generate a JSON 404', '/does_not_exist', 404, /^\{"error":\{"message":"Not Found","stack":"/]
+  ['should generate a JSON 404', '/does_not_exist', 404, /^\{"error":\{"message":"Not Found","stack":"/],
+  [
+    'should show the message and stack of an internal error',
+    '/users/throw',
+    500,
+    new RegExp(`^\\{"error":\\{"message":"${INTERNAL_MESSAGE}","stack":"Error: ${INTERNAL_MESSAGE}`)
+  ]
+]
+const API_PRODUCTION_REQUESTS = [
+  ['should generate a JSON 404 without the stack', '/does_not_exist', 404, /^\{"error":\{"message":"Not Found"\}\}$/],
+  [
+    'should hide the message of an internal error',
+    '/users/throw',
+    500,
+    /^\{"error":\{"message":"Internal Server Error"\}\}$/
+  ],
+  [
+    'should show the message of a client error (err.expose)',
+    async (app) => {
+      const res = await fetch(app.url('/users'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{'
+      })
+      const body = await res.json()
+      assert.strictEqual(res.status, 400)
+      assert.notStrictEqual(body.error.message, 'Bad Request')
+      assert.match(body.error.message, /JSON/)
+      assert.strictEqual(body.error.stack, undefined)
+    }
+  ]
+]
+
+// --css sass: in development the stylesheet is compiled on each request;
+// otherwise once, then cached. Errors go to the error handler.
+const SASS_FILE = 'public/stylesheets/style.sass'
+const SASS_ERROR = 'body\n  color: $undefined-variable\n'
+const SASS_DEVELOPMENT_REQUESTS = [
+  ['should respond with stylesheet', '/stylesheets/style.css', 200, /sans-serif/],
+  [
+    'should compile the stylesheet again on each request',
+    async (app, ctx) => {
+      editFile(ctx, SASS_FILE, (text) => text.replace('sans-serif', 'monospace'))
+      const res = await fetch(app.url('/stylesheets/style.css'))
+      assert.strictEqual(res.status, 200)
+      assert.match(await res.text(), /monospace/)
+    }
+  ],
+  [
+    'should send a Sass error to the error handler',
+    async (app, ctx) => {
+      const original = editFile(ctx, SASS_FILE, () => SASS_ERROR)
+      const res = await fetch(app.url('/stylesheets/style.css'))
+      const text = await res.text()
+      editFile(ctx, SASS_FILE, () => original.replace('monospace', 'sans-serif'))
+      assert.strictEqual(res.status, 500)
+      assert.match(text, /Undefined variable/)
+    }
+  ]
+]
+const SASS_PRODUCTION_REQUESTS = [
+  [
+    'should send a Sass error to the error handler',
+    async (app, ctx) => {
+      const original = editFile(ctx, SASS_FILE, () => SASS_ERROR)
+      const res = await fetch(app.url('/stylesheets/style.css'))
+      const text = await res.text()
+      editFile(ctx, SASS_FILE, () => original)
+      assert.strictEqual(res.status, 500)
+      assert.match(text, withoutInternalMessage(/<h1>Internal Server Error<\/h1>/, /Undefined variable/))
+    }
+  ],
+  ['should compile the stylesheet once it is fixed', '/stylesheets/style.css', 200, /sans-serif/],
+  [
+    'should send the compiled stylesheet again, without compiling it',
+    async (app, ctx) => {
+      const original = editFile(ctx, SASS_FILE, (text) => text.replace('sans-serif', 'monospace'))
+      const res = await fetch(app.url('/stylesheets/style.css'))
+      const text = await res.text()
+      editFile(ctx, SASS_FILE, () => original)
+      assert.strictEqual(res.status, 200)
+      assert.match(text, /sans-serif/)
+      assert.doesNotMatch(text, /monospace/)
+    }
+  ]
 ]
 
 describe('express(1) new options', () => {
@@ -50,6 +149,8 @@ describe('express(1) new options', () => {
       'app.js': [
         /^import express from 'express';$/m,
         /path\.join\(import\.meta\.dirname, 'views'\)/,
+        /^import http from 'node:http';$/m,
+        /^ {2}res\.locals\.message = development \|\| err\.expose \? err\.message : http\.STATUS_CODES\[status\];$/m,
         /^export default app;$/m
       ],
       'bin/www': [/^import app from '\.\.\/app\.js';$/m, /^const debug = debugLib\('express-1-esm-test:server'\);$/m],
@@ -57,7 +158,7 @@ describe('express(1) new options', () => {
       'test/app.test.js': [/^import app from '\.\.\/app\.js';$/m, /app\.listen\(0\)/, /<title>Express<\\\/title>/]
     },
     output: [/[$>] npm test/],
-    install: { npmTest: true, requests: VIEW_REQUESTS }
+    install: { npmTest: true, throwingRoute: true, requests: VIEW_REQUESTS, production: VIEW_PRODUCTION_REQUESTS }
   })
 
   describeApp(['--ts', '--test'], {
@@ -81,7 +182,13 @@ describe('express(1) new options', () => {
     },
     tsconfig: true,
     output: [/[$>] npm run typecheck/, /[$>] npm test/],
-    install: { typecheck: true, npmTest: true, requests: VIEW_REQUESTS }
+    install: {
+      typecheck: true,
+      npmTest: true,
+      throwingRoute: true,
+      requests: VIEW_REQUESTS,
+      production: VIEW_PRODUCTION_REQUESTS
+    }
   })
 
   describeApp(['--typescript'], {
@@ -108,11 +215,17 @@ describe('express(1) new options', () => {
     scripts: { start: 'node ./bin/www', dev: 'node --watch ./bin/www' },
     dependencies: ['debug', 'express', 'http-errors', 'morgan'],
     contents: {
-      'app.js': [/^app\.use\(express\.json\(\)\);$/m, /^ {2}res\.json\(\{$/m, /^app\.use\('\/users', usersRouter\);$/m],
+      'app.js': [
+        /^app\.use\(express\.json\(\)\);$/m,
+        /^ {2}res\.json\(\{$/m,
+        /^ {6}message: development \|\| err\.expose \? err\.message : http\.STATUS_CODES\[status\],$/m,
+        /^ {6}stack: development \? err\.stack : undefined$/m,
+        /^app\.use\('\/users', usersRouter\);$/m
+      ],
       'routes/users.js': [/res\.json\(\[/]
     },
     absent: { 'app.js': [/path/, /cookie/, /urlencoded/, /static/, /render/, /indexRouter/] },
-    install: { requests: API_REQUESTS }
+    install: { throwingRoute: true, requests: API_REQUESTS, production: API_PRODUCTION_REQUESTS }
   })
 
   describeApp(['--api', '--ts', '--test'], {
@@ -126,9 +239,21 @@ describe('express(1) new options', () => {
     },
     dependencies: ['debug', 'express', 'http-errors', 'morgan'],
     devDependencies: [...TS_TYPES, '@types/http-errors'],
-    contents: { 'test/app.test.ts': [/GET \/users responds with the users as JSON/] },
+    contents: {
+      'app.ts': [
+        /^import http from 'node:http';$/m,
+        /^ {6}message: development \|\| err\.expose \? err\.message : http\.STATUS_CODES\[status\],$/m
+      ],
+      'test/app.test.ts': [/GET \/users responds with the users as JSON/]
+    },
     tsconfig: true,
-    install: { typecheck: true, npmTest: true }
+    install: {
+      typecheck: true,
+      npmTest: true,
+      throwingRoute: true,
+      requests: API_REQUESTS,
+      production: API_PRODUCTION_REQUESTS
+    }
   })
 
   describeApp(['--api', '--esm', '--test'], {
@@ -136,7 +261,7 @@ describe('express(1) new options', () => {
     type: 'module',
     scripts: { start: 'node ./bin/www', dev: 'node --watch ./bin/www', test: 'node --test' },
     dependencies: ['debug', 'express', 'http-errors', 'morgan'],
-    install: { npmTest: true }
+    install: { npmTest: true, throwingRoute: true, requests: API_REQUESTS, production: API_PRODUCTION_REQUESTS }
   })
 
   describeApp(['--api', '--no-css', '--git', '--docker'], {
@@ -147,8 +272,15 @@ describe('express(1) new options', () => {
   describeApp(['--test'], {
     files: [...PUBLIC, 'public/stylesheets/style.css', ...JS_ROUTES, ...PUG, ...JS_APP, 'test', 'test/app.test.js'],
     scripts: { start: 'node ./bin/www', dev: 'node --watch ./bin/www', test: 'node --test' },
-    contents: { 'test/app.test.js': [/^var app = require\('\.\.\/app'\);$/m] },
-    install: { npmTest: true }
+    contents: {
+      'app.js': [
+        /^var http = require\('http'\);$/m,
+        /^ {2}res\.locals\.message = development \|\| err\.expose \? err\.message : http\.STATUS_CODES\[status\];$/m,
+        /^ {2}res\.locals\.error = development \? err : \{\};$/m
+      ],
+      'test/app.test.js': [/^var app = require\('\.\.\/app'\);$/m]
+    },
+    install: { npmTest: true, throwingRoute: true, requests: VIEW_REQUESTS, production: VIEW_PRODUCTION_REQUESTS }
   })
 
   describeApp(['--docker'], {
@@ -157,6 +289,8 @@ describe('express(1) new options', () => {
     contents: {
       Dockerfile: [
         /^FROM node:24-alpine$/m,
+        /^# a new app has package-lock\.json only once `npm install` has run$/m,
+        /^COPY package\.json package-lock\.json \.\/$/m,
         /^RUN npm ci --omit=dev$/m,
         /^USER node$/m,
         /^EXPOSE 3000$/m,
@@ -164,7 +298,10 @@ describe('express(1) new options', () => {
       ],
       '.dockerignore': [/^node_modules$/m]
     },
-    output: [/[$>] docker build -t express-1-docker \./]
+    output: [
+      /build the Docker image \(after npm install, which writes package-lock\.json\):/,
+      /[$>] docker build -t express-1-docker \./
+    ]
   })
 
   describeApp(['--ts', '--view', 'dust', '--css', 'less', '--docker'], {
@@ -180,6 +317,7 @@ describe('express(1) new options', () => {
       'Dockerfile',
       '.dockerignore'
     ],
+    warnings: [DUST_WARNING, LESS_WARNING],
     type: 'module',
     scripts: { start: 'node ./bin/www.ts', dev: 'node --watch ./bin/www.ts', typecheck: 'tsc' },
     devDependencies: [...TS_TYPES, '@types/cookie-parser', '@types/http-errors', '@types/less-middleware'],
@@ -205,8 +343,10 @@ describe('express(1) new options', () => {
     type: 'module',
     scripts: { start: 'node ./bin/www.ts', dev: 'node --watch ./bin/www.ts', typecheck: 'tsc' },
     devDependencies: [...TS_TYPES, '@types/cookie-parser', '@types/http-errors'],
-    contents: { 'app.ts': [/^import \* as sass from 'sass';$/m, /sass\.compileAsync\(/] },
-    install: { typecheck: true, requests: STYLESHEET_REQUESTS }
+    contents: {
+      'app.ts': [/^import \* as sass from 'sass';$/m, /^let css: string \| undefined;$/m, /sass\.compileAsync\(/]
+    },
+    install: { typecheck: true, requests: STYLESHEET_REQUESTS, production: SASS_PRODUCTION_REQUESTS }
   })
 
   describeApp(['--ts', '--view', 'ejs', '--css', 'stylus'], {
@@ -283,8 +423,8 @@ describe('express(1) new options', () => {
     ],
     type: 'module',
     scripts: { start: 'node ./bin/www', dev: 'node --watch ./bin/www' },
-    contents: { 'app.js': [/^import \* as sass from 'sass';$/m] },
-    install: { requests: STYLESHEET_REQUESTS }
+    contents: { 'app.js': [/^import \* as sass from 'sass';$/m, /^let css;$/m] },
+    install: { requests: SASS_DEVELOPMENT_REQUESTS }
   })
 
   describeApp(['--css', 'sass'], {
@@ -293,7 +433,9 @@ describe('express(1) new options', () => {
     contents: {
       'app.js': [
         /^var sass = require\('sass'\);$/m,
+        /^var css;$/m,
         /^app\.get\('\/stylesheets\/style\.css', async function\(req, res\) \{$/m,
+        /^ {2}if \(css === undefined \|\| req\.app\.get\('env'\) === 'development'\) \{$/m,
         /sass\.compileAsync\(path\.join\(__dirname, 'public', 'stylesheets', 'style\.sass'\)\)/
       ]
     }
@@ -320,6 +462,30 @@ describe('express(1) new options', () => {
         assert.ok(/Usage: express /.test(stdout))
         assert.ok(stderr.includes(`error: option \`--api' cannot be used with \`${option}'`), stderr)
         assert.ok(stderr.includes('error: an API app has no views and no css'), stderr)
+        assert.deepStrictEqual(fs.readdirSync(ctx.dir), [])
+      })
+    }
+  })
+
+  describe('unknown --view and --css values', () => {
+    const ctx = setupTestEnvironment('express(1) unknown engines')
+
+    const unknown = [
+      [['--view', 'handlebars'], '-v, --view <engine>', 'handlebars', 'dust, ejs, hbs, hjs, jade, pug, twig, vash'],
+      [['-v', 'EJS'], '-v, --view <engine>', 'EJS', 'dust, ejs, hbs, hjs, jade, pug, twig, vash'],
+      [['--view=true'], '-v, --view <engine>', 'true', 'dust, ejs, hbs, hjs, jade, pug, twig, vash'],
+      [['--css', 'scss'], '-c, --css <engine>', 'scss', 'less, stylus, compass, sass'],
+      [['-c', 'css'], '-c, --css <engine>', 'css', 'less, stylus, compass, sass'],
+      [['--api', '--css=tailwind'], '-c, --css <engine>', 'tailwind', 'less, stylus, compass, sass']
+    ]
+
+    for (const [args, option, value, engines] of unknown) {
+      it(`should reject express ${args.join(' ')}`, async () => {
+        const { code, stdout, stderr } = await runRaw(ctx.dir, args)
+        assert.strictEqual(code, 1)
+        assert.ok(/Usage: express /.test(stdout))
+        assert.ok(stderr.includes(`error: option \`${option}' has an unknown engine \`${value}'`), stderr)
+        assert.ok(stderr.includes(`error: use one of: ${engines}`), stderr)
         assert.deepStrictEqual(fs.readdirSync(ctx.dir), [])
       })
     }
@@ -411,4 +577,26 @@ function describeApp(args, spec) {
       describeInstalledApp(ctx, spec.install)
     }
   })
+}
+
+/**
+ * Change `file` in the app in `ctx.dir` to what `change` returns for its
+ * text; returns the text it had.
+ */
+
+function editFile(ctx, file, change) {
+  const location = path.join(ctx.dir, file)
+  const text = fs.readFileSync(location, 'utf8')
+  fs.writeFileSync(location, change(text))
+  return text
+}
+
+/**
+ * A pattern that matches what `pattern` matches, when the text has neither
+ * INTERNAL_MESSAGE nor `hidden` (when given).
+ */
+
+function withoutInternalMessage(pattern, hidden) {
+  const absent = hidden ? `${INTERNAL_MESSAGE}|${hidden.source}` : INTERNAL_MESSAGE
+  return new RegExp(`^(?![\\s\\S]*(?:${absent}))[\\s\\S]*${pattern.source}`)
 }

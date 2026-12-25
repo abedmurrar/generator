@@ -6,6 +6,9 @@ import express from 'express';
 <% if (errors) { -%>
 import type { NextFunction, Request, Response } from 'express';
 <% } -%>
+<% if (errors) { -%>
+import http from 'node:http';
+<% } -%>
 <% if (path) { -%>
 import path from 'node:path';
 <% } -%>
@@ -33,10 +36,15 @@ app.use(<%- use %>);
 <% }); -%>
 
 <% if (sass) { -%>
-// compile the Sass stylesheet on each request
+// compile the Sass stylesheet: on each request in development, once otherwise
+let css: string | undefined;
+
 app.get('/stylesheets/style.css', async function (req, res) {
-  const result = await sass.compileAsync(path.join(import.meta.dirname, 'public', 'stylesheets', 'style.sass'));
-  res.type('css').send(result.css);
+  if (css === undefined || req.app.get('env') === 'development') {
+    const result = await sass.compileAsync(path.join(import.meta.dirname, 'public', 'stylesheets', 'style.sass'));
+    css = result.css;
+  }
+  res.type('css').send(css);
 });
 
 <% } -%>
@@ -54,12 +62,17 @@ app.use(function (req: Request, res: Response, next: NextFunction) {
 <% if (errors === 'json') { -%>
 // error handler
 app.use(function (err: HttpError, req: Request, res: Response, next: NextFunction) {
-  // only providing the stack in development
-  res.status(err.status || 500);
+  const status = err.status || 500;
+  const development = req.app.get('env') === 'development';
+
+  // the stack only in development; elsewhere only the message of an error
+  // made to be shown (err.expose, like a 404's), and the standard message
+  // of the status otherwise (like a 500's)
+  res.status(status);
   res.json({
     error: {
-      message: err.message,
-      stack: req.app.get('env') === 'development' ? err.stack : undefined
+      message: development || err.expose ? err.message : http.STATUS_CODES[status],
+      stack: development ? err.stack : undefined
     }
   });
 });
@@ -67,12 +80,17 @@ app.use(function (err: HttpError, req: Request, res: Response, next: NextFunctio
 <% } else if (errors) { -%>
 // error handler
 app.use(function (err: HttpError, req: Request, res: Response, next: NextFunction) {
-  // set locals, only providing error in development
-  res.locals.message = err.message;
-  res.locals.error = req.app.get('env') === 'development' ? err : {};
+  const status = err.status || 500;
+  const development = req.app.get('env') === 'development';
+
+  // set locals: the error and its message in development; elsewhere only
+  // the message of an error made to be shown (err.expose, like a 404's),
+  // and the standard message of the status otherwise (like a 500's)
+  res.locals.message = development || err.expose ? err.message : http.STATUS_CODES[status];
+  res.locals.error = development ? err : {};
 
   // render the error page
-  res.status(err.status || 500);
+  res.status(status);
   res.render('error');
 });
 

@@ -29,11 +29,28 @@
       morgan 1.12, cookie-parser 1.4.7, ejs 7, hbs 4.4, pug 3, twig 3,
       vash 0.13, less-middleware 3, stylus 0.64, node-compass 0.2.4; adaro
       1.0.4, hjs 0.0.6 and jade 1.11.0 have no newer versions
-    - `--css sass` uses the `sass` package, compiling the stylesheet on
-      request, in place of node-sass-middleware and node-sass, which npm
-      marks deprecated and which do not install on Node.js 22+
+    - `--css sass` uses the `sass` package, in place of
+      node-sass-middleware and node-sass, which npm marks deprecated and
+      which do not install on Node.js 22+: the app compiles the stylesheet
+      on each request in development, and once, then cached, otherwise; a
+      Sass error goes to the error handler
     - `--css compass` warns that Compass is deprecated (no longer maintained,
       and needs Ruby)
+    - `--view dust` and `--css less` still work, with a warning that their
+      production dependencies have known vulnerabilities (`npm audit
+      --omit=dev`): adaro 1.0.4 depends on dustjs-linkedin 2.7, which has a
+      high severity prototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and
+      less-middleware 3.1.0 depends on less 3.9, which depends on the
+      deprecated `request` package and a form-data with a critical advisory
+      (GHSA-fjxv-7rqg-78g4); none of them has a fixed release
+    - the error handlers show an error's message outside development only
+      when the error is made to be shown (`err.expose`, which http-errors
+      sets for 4xx statuses), and the status's standard message otherwise
+      (`http.STATUS_CODES`), so the message of an internal error (a 500)
+      does not reach clients; in development they show the message and the
+      stack, as before
+  * An unknown `--view` or `--css` value is a usage error, listing the
+    engines; upstream generated an app without views, or with plain css
   * New options:
     - `--ts` (or `--typescript`): a TypeScript app, as ES modules that
       Node.js runs directly (type stripping, no build step), with
@@ -50,7 +67,9 @@
     - `--test`: test/app.test.js (or .ts) on `node:test`, with the global
       `fetch` against `app.listen(0)`, and a `test` script, `node --test`
     - `--docker`: a Dockerfile (node:24-alpine, `npm ci --omit=dev`, runs as
-      the `node` user, `EXPOSE 3000`) and .dockerignore
+      the `node` user, `EXPOSE 3000`) and .dockerignore; the Dockerfile
+      copies package-lock.json, which a new app has once `npm install` has
+      run, as the Dockerfile and the printed instructions say
   * No `var` in the CLI: `const` and `let` (Biome's `noVar` rule)
   * Tests on `node:test`: every case of upstream's test/cmd.js, with the
     global `fetch` in place of supertest, plus the prompt, the cmd.exe
@@ -63,7 +82,9 @@
   * Biome in place of ESLint
   * CI: Node.js 22, 24 and 26 on Linux and Windows, with 100% line, branch
     and function coverage of `bin/express-cli.js`, collected from the CLI's
-    child processes
+    child processes, and a job that builds the images of a `--docker` app
+    and a `--ts --docker` app, runs them, and checks that they answer with
+    200 and run as the `node` user
   * Removed appveyor.yml and the CodeQL and Scorecard workflows, which need
     upstream's AppVeyor, CodeQL and Scorecard setup
 

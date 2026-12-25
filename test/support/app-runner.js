@@ -6,14 +6,16 @@ const kill = require('tree-kill')
 const utils = require('./utils')
 
 /**
- * Runs `npm start` in a generated app on a free port, and stops it with
- * its child processes (npm runs the app in a shell).
+ * Runs `npm start` in a generated app on a free port, with the variables
+ * in `env` when given, and stops it with its child processes (npm runs the
+ * app in a shell).
  */
 
 class AppRunner {
-  constructor(dir) {
+  constructor(dir, env) {
     this.child = null
     this.dir = dir
+    this.env = env
     this.host = '127.0.0.1'
     this.port = 0
   }
@@ -25,7 +27,7 @@ class AppRunner {
   async start() {
     this.port = await freePort()
 
-    const env = utils.childEnvironment()
+    const env = Object.assign(utils.childEnvironment(), this.env)
     env.PORT = String(this.port)
 
     const child = exec('npm start', { cwd: this.dir, env: env })

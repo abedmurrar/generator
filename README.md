@@ -19,6 +19,7 @@ The apps it generates:
   * default to pug (jade still works, with a deprecation warning), with
     current versions of every dependency, and `--css sass` on the `sass`
     package
+  * show the message of an internal error (a 500) only in development
   * can be TypeScript that Node.js runs directly (`--ts`), ES modules
     (`--esm`), a JSON API (`--api`), with tests on `node:test` (`--test`) and
     with a Dockerfile (`--docker`)
@@ -94,7 +95,16 @@ The options combine: for example `express --ts --api --test --docker my-api`
 creates a TypeScript JSON API with tests and a Dockerfile. `--ts` is always
 ES modules, so `--esm` adds nothing to it. `--api` cannot be combined with
 `--view`, `--no-view`, `--css` or the view engine options, since an API app
-has no views and no css.
+has no views and no css. An unknown `--view` or `--css` value is an error.
+
+### Errors
+
+In development (when `NODE_ENV` is unset or `development`), the error page,
+or the JSON error of `--api`, shows the error's message and stack. Otherwise
+it shows the message only of errors made to be shown (`err.expose`, which
+http-errors sets for 4xx statuses, so a 404 still says "Not Found"), and the
+status's standard message for the rest: a route that throws gives "Internal
+Server Error", not the error's own message.
 
 ### TypeScript (`--ts`)
 
@@ -110,7 +120,15 @@ for `--view dust`, node-compass for `--css compass`).
 ### Docker (`--docker`)
 
 The Dockerfile runs `npm ci --omit=dev`, which needs package-lock.json: run
-`npm install` once before `docker build`.
+`npm install` once before `docker build`. CI builds and runs the images of a
+`--docker` app and a `--ts --docker` app.
+
+### Sass (`--css sass`)
+
+The `sass` package has no Express middleware, so the app has a route for
+`/stylesheets/style.css` that compiles `style.sass`: on each request in
+development, and once, then from memory, otherwise. A Sass error goes to the
+error handler.
 
 ### View engines
 
@@ -118,6 +136,22 @@ Each engine's current npm version installs and renders the generated views on
 Node.js 22, 24 and 26 with Express 5 (CI checks it). jade is deprecated (npm
 marks it so: it was renamed to pug), and `--view jade` says so. adaro
 (`dust`), hjs (`hjs`) and vash (`vash`) work but have had no release in years.
+
+### Known vulnerabilities
+
+`npm audit --omit=dev` finds nothing in the default app, but finds advisories
+with no fixed release in two engines' production dependencies, and the CLI
+warns when they are chosen:
+
+  * `--view dust`: adaro 1.0.4 depends on dustjs-linkedin 2.7, which has a
+    high severity prototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and on
+    old chokidar, braces and decode-uri-component with high severity denial
+    of service advisories
+  * `--css less`: less-middleware 3.1.0 depends on less 3.9, which depends on
+    the deprecated `request` package and a form-data with a critical advisory
+    (GHSA-fjxv-7rqg-78g4)
+
+`--view pug` and `--css sass` have none.
 
 ## Testing
 
