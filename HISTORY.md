@@ -1,6 +1,9 @@
 Unreleased (fork)
 =================
 
+5.0.0 / 2026-12-25
+==================
+
   * Fork of express-generator at abedmurrar/generator, from upstream's master
     (65 commits after 4.16.1)
     (expressjs/generator, by TJ Holowaychuk and contributors, MIT License)
