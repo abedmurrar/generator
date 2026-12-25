@@ -33,20 +33,24 @@ The generator itself:
     requests the generated apps, type-checks the TypeScript ones and runs
     their tests
 
-See [HISTORY.md](HISTORY.md) for the details. It is not published to npm.
+See [HISTORY.md](HISTORY.md) for the details. It is published to npm as
+`@abedmurrar/express-generator`.
 
 ## Installation
 
-From a clone of this repository:
-
 ```sh
-$ npm install
-$ npm run build
-$ npm link
+$ npx @abedmurrar/express-generator myapp
 ```
 
-That puts the `express` command on your `PATH`. (`npm install -g
-express-generator` and `npx express-generator` install upstream's package.)
+or, to keep the `express` command on your `PATH`:
+
+```sh
+$ npm install -g @abedmurrar/express-generator
+```
+
+(`npm install -g express-generator` and `npx express-generator` install
+upstream's 4.x package.) To run it from a clone of this repository instead:
+`npm install && npm run build && npm link`.
 
 ## Quick Start
 
