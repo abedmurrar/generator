@@ -22,7 +22,10 @@
     "app",
     "api"
   ],
-  "repository": "abedmurrar/generator",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abedmurrar/generator.git"
+  },
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {
@@ -31,7 +34,7 @@
   "main": "bin/express-cli.js",
   "preferGlobal": true,
   "bin": {
-    "express": "./bin/express-cli.js"
+    "express": "bin/express-cli.js"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",

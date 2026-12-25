@@ -1,6 +1,10 @@
 Unreleased (fork)
 =================
 
+  * `package.json` has `bin` and `repository` in the form npm writes (`npm pkg fix`):
+    publishing 5.0.0 warned that it "removed" the `bin` script, which it had
+    only rewritten from `./bin/express-cli.js` to `bin/express-cli.js`
+
 5.0.0 / 2026-12-25
 ==================
 
