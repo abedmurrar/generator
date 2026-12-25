@@ -1,0 +1,76 @@
+<% if (errors) { -%>
+import createError from 'http-errors';
+<% } -%>
+import express from 'express';
+<% if (path) { -%>
+import path from 'node:path';
+<% } -%>
+<% imports.forEach(function (imp) { -%>
+import <% if (imp.namespace) { %>* as <% } %><%- imp.name %> from '<%- imp.module %>';
+<% }); -%>
+
+<% localModules.forEach(function (local) { -%>
+import <%- local.name %> from '<%- local.module %>';
+<% }); -%>
+
+const app = express();
+
+<% if (view) { -%>
+// view engine setup
+<% if (view.render) { -%>
+app.engine('<%- view.engine %>', <%- view.render %>);
+<% } -%>
+app.set('views', path.join(import.meta.dirname, 'views'));
+app.set('view engine', '<%- view.engine %>');
+
+<% } -%>
+<% uses.forEach(function (use) { -%>
+app.use(<%- use %>);
+<% }); -%>
+
+<% if (sass) { -%>
+// compile the Sass stylesheet on each request
+app.get('/stylesheets/style.css', async function (req, res) {
+  const result = await sass.compileAsync(path.join(import.meta.dirname, 'public', 'stylesheets', 'style.sass'));
+  res.type('css').send(result.css);
+});
+
+<% } -%>
+<% mounts.forEach(function (mount) { -%>
+app.use(<%= mount.path %>, <%- mount.code %>);
+<% }); -%>
+
+<% if (errors) { -%>
+// catch 404 and forward to error handler
+app.use(function (req, res, next) {
+  next(createError(404));
+});
+
+<% } -%>
+<% if (errors === 'json') { -%>
+// error handler
+app.use(function (err, req, res, next) {
+  // only providing the stack in development
+  res.status(err.status || 500);
+  res.json({
+    error: {
+      message: err.message,
+      stack: req.app.get('env') === 'development' ? err.stack : undefined
+    }
+  });
+});
+
+<% } else if (errors) { -%>
+// error handler
+app.use(function (err, req, res, next) {
+  // set locals, only providing error in development
+  res.locals.message = err.message;
+  res.locals.error = req.app.get('env') === 'development' ? err : {};
+
+  // render the error page
+  res.status(err.status || 500);
+  res.render('error');
+});
+
+<% } -%>
+export default app;

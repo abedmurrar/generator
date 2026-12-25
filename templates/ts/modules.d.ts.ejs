@@ -1,0 +1,5 @@
+// Declarations for the packages this app imports that ship no types.
+// Each import is typed `any`; replace a line with real types if you like.
+<% modules.forEach(function (name) { -%>
+declare module '<%- name %>';
+<% }); -%>

@@ -2,7 +2,7 @@
 ==========================
 
   * Fork of express-generator at abedmurrar/generator, from upstream's master
-    (65 commits after 4.16.1), generating the same apps byte for byte
+    (65 commits after 4.16.1)
     (expressjs/generator, by TJ Holowaychuk and contributors, MIT License)
   * Strict TypeScript in `src/`, compiled to CommonJS in `bin/express-cli.js`
   * Requires Node.js 22 or newer
@@ -17,16 +17,49 @@
       value; minimist made an array, which meant plain css
     - a short option with its value attached (`-csass`) means `--css sass`;
       minimist read `-c` with no value and unknown options `-s` and `-a`
-  * No `var`: `const` and `let` (Biome's `noVar` rule)
+  * Generated apps:
+    - depend on abedmurrar/express 5 under the name `express`
+      (`"express": "npm:@abedmurrar/express@^5.4.1"`), so they keep
+      `require('express')`
+    - have `"engines": { "node": ">=22.18" }` and a `dev` script,
+      `node --watch ./bin/www`
+    - default to pug, not jade; `--view jade` still works, with a warning
+      that jade is deprecated (npm marks it so: it was renamed to pug)
+    - get current versions of their dependencies: debug 4, http-errors 2,
+      morgan 1.12, cookie-parser 1.4.7, ejs 7, hbs 4.4, pug 3, twig 3,
+      vash 0.13, less-middleware 3, stylus 0.64, node-compass 0.2.4; adaro
+      1.0.4, hjs 0.0.6 and jade 1.11.0 have no newer versions
+    - `--css sass` uses the `sass` package, compiling the stylesheet on
+      request, in place of node-sass-middleware and node-sass, which npm
+      marks deprecated and which do not install on Node.js 22+
+    - `--css compass` warns that Compass is deprecated (no longer maintained,
+      and needs Ruby)
+  * New options:
+    - `--ts` (or `--typescript`): a TypeScript app, as ES modules that
+      Node.js runs directly (type stripping, no build step), with
+      tsconfig.json (`noEmit`, `allowImportingTsExtensions`,
+      `erasableSyntaxOnly`, `verbatimModuleSyntax`, `strict`), typescript
+      and the type packages as devDependencies, a `typecheck` script, and
+      modules.d.ts for the imported packages without types (adaro,
+      node-compass)
+    - `--esm`: the JavaScript app as ES modules (`"type": "module"`)
+    - `--api`: a JSON API app, with `express.json()`, a `/users` route that
+      returns JSON, and JSON 404 and error handlers, without views,
+      `public/` or css; `--api` with `--view`, `--no-view`, `--css` or a
+      view engine option is a usage error
+    - `--test`: test/app.test.js (or .ts) on `node:test`, with the global
+      `fetch` against `app.listen(0)`, and a `test` script, `node --test`
+    - `--docker`: a Dockerfile (node:24-alpine, `npm ci --omit=dev`, runs as
+      the `node` user, `EXPOSE 3000`) and .dockerignore
+  * No `var` in the CLI: `const` and `let` (Biome's `noVar` rule)
   * Tests on `node:test`: every case of upstream's test/cmd.js, with the
     global `fetch` in place of supertest, plus the prompt, the cmd.exe
-    instructions and the argument parsing. The `--css sass` app's install
-    and start tests are skipped: its node-sass-middleware 0.11.0 needs
-    node-sass 4, which does not install on Node.js 22+
-  * A test that runs upstream's CLI (kept in test/fixtures/upstream, with the
-    dependency versions upstream pinned) and this one on the same 45 sets of
-    arguments, and compares the exit codes, the output and the generated
-    files byte for byte
+    instructions and the argument parsing, and test/options.js for the new
+    options: the files of each combination, the rejected combinations, and
+    the installed apps, started, type-checked (`--ts`) and tested (`--test`)
+  * Before the generated apps changed, a test ran upstream's CLI and this
+    one on the same 45 sets of arguments and compared the output and the
+    generated files byte for byte; it is gone now that they differ on purpose
   * Biome in place of ESLint
   * CI: Node.js 22, 24 and 26 on Linux and Windows, with 100% line, branch
     and function coverage of `bin/express-cli.js`, collected from the CLI's

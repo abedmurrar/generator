@@ -39,11 +39,6 @@
     "@types/node": "^22.20.8",
     "tree-kill": "^1.2.2",
     "typescript": "^7.1.2",
-    "upstream-ejs": "npm:ejs@2.6.2",
-    "upstream-minimatch": "npm:minimatch@3.0.4",
-    "upstream-minimist": "npm:minimist@1.2.5",
-    "upstream-mkdirp": "npm:mkdirp@0.5.1",
-    "upstream-sorted-object": "npm:sorted-object@2.0.1",
     "validate-npm-package-name": "^8.0.0"
   },
   "engines": {
@@ -60,7 +55,7 @@
     "build": "tsc -p tsconfig.json",
     "lint": "biome ci .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test test/cmd.js test/upstream.js",
-    "test-ci": "npm run build && node --test --experimental-test-coverage --test-coverage-include=bin/express-cli.js --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 test/cmd.js test/upstream.js"
+    "test": "npm run build && node --test test/cmd.js test/options.js",
+    "test-ci": "npm run build && node --test --experimental-test-coverage --test-coverage-include=bin/express-cli.js --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 test/cmd.js test/options.js"
   }
 }

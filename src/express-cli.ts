@@ -12,6 +12,21 @@ const TEMPLATE_DIR = path.join(__dirname, '..', 'templates')
 const VERSION: string = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version
 
 /**
+ * The Express the generated apps depend on: abedmurrar/express, under the
+ * name `express`, so the apps keep `require('express')` and `import express
+ * from 'express'`.
+ */
+
+const EXPRESS_VERSION = 'npm:@abedmurrar/express@^5.4.1'
+
+/**
+ * The Node.js versions the generated apps run on: 22.18 is the first 22.x
+ * that runs TypeScript files without a flag.
+ */
+
+const NODE_VERSION = '>=22.18'
+
+/**
  * The command line, as parsed by parseArguments().
  */
 
@@ -22,34 +37,87 @@ interface Options {
   '!': string[]
   css: string | boolean
   view: string | boolean
+  api: boolean
+  docker: boolean
   ejs: boolean
+  esm: boolean
   force: boolean
   git: boolean
   hbs: boolean
   help: boolean
   hogan: boolean
   pug: boolean
+  test: boolean
+  ts: boolean
   version: boolean
 }
 
-type BooleanOption = 'ejs' | 'force' | 'git' | 'hbs' | 'help' | 'hogan' | 'pug' | 'version'
+type BooleanOption =
+  | 'api'
+  | 'docker'
+  | 'ejs'
+  | 'esm'
+  | 'force'
+  | 'git'
+  | 'hbs'
+  | 'help'
+  | 'hogan'
+  | 'pug'
+  | 'test'
+  | 'ts'
+  | 'version'
 type StringOption = 'css' | 'view'
 
-const BOOLEAN_OPTIONS: readonly string[] = ['ejs', 'force', 'git', 'hbs', 'help', 'hogan', 'pug', 'version']
+const BOOLEAN_OPTIONS: readonly string[] = [
+  'api',
+  'docker',
+  'ejs',
+  'esm',
+  'force',
+  'git',
+  'hbs',
+  'help',
+  'hogan',
+  'pug',
+  'test',
+  'ts',
+  'version'
+]
 const STRING_OPTIONS: readonly string[] = ['css', 'view']
 
+/**
+ * Long option names that are other names of an option.
+ */
+
+const OPTION_ALIASES: Readonly<Record<string, string>> = { typescript: 'ts' }
+
 const PARSE_ARGS_OPTIONS = {
+  api: { type: 'boolean' },
   css: { type: 'string', short: 'c' },
+  docker: { type: 'boolean' },
   ejs: { type: 'boolean', short: 'e' },
+  esm: { type: 'boolean' },
   force: { type: 'boolean', short: 'f' },
   git: { type: 'boolean' },
   hbs: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   hogan: { type: 'boolean', short: 'H' },
   pug: { type: 'boolean' },
+  test: { type: 'boolean' },
+  ts: { type: 'boolean' },
+  typescript: { type: 'boolean' },
   version: { type: 'boolean' },
   view: { type: 'string', short: 'v' }
 } as const
+
+/**
+ * The module format of the generated app: CommonJS, ES modules, or
+ * TypeScript (ES modules too), and where each one's templates are.
+ */
+
+type Format = 'cjs' | 'esm' | 'ts'
+
+const FORMAT_TEMPLATES: Readonly<Record<Format, string>> = { cjs: 'js', esm: 'esm', ts: 'ts' }
 
 /**
  * A template loaded by loadTemplate(), with the locals it is rendered with.
@@ -61,7 +129,18 @@ interface Template {
 }
 
 /**
- * The view engine settings app.js.ejs reads.
+ * A module the app imports, as `name`; `namespace` imports it with
+ * `import * as name` in ES modules.
+ */
+
+interface Import {
+  name: string
+  module: string
+  namespace?: boolean
+}
+
+/**
+ * The view engine settings the app templates read.
  */
 
 interface ViewLocals {
@@ -78,8 +157,11 @@ interface Package {
   name: string
   version: string
   private: boolean
+  type?: string
   scripts: Record<string, string>
+  engines: Record<string, string>
   dependencies: Record<string, string>
+  devDependencies?: Record<string, string>
 }
 
 // run
@@ -128,87 +210,135 @@ function copyTemplateMulti(fromDir: string, toDir: string, extension: string): v
 function createApplication(name: string, dir: string, options: Options, done: (code: number) => void): void {
   console.log()
 
+  const format: Format = options.ts ? 'ts' : options.esm ? 'esm' : 'cjs'
+  const templates = FORMAT_TEMPLATES[format]
+  const ext = format === 'ts' ? '.ts' : '.js'
+  // CommonJS has __dirname; ES modules have import.meta.dirname
+  const dirname = format === 'cjs' ? '__dirname' : 'import.meta.dirname'
+  // ES modules import local files by their full name
+  const localExt = format === 'cjs' ? '' : ext
+  const www = format === 'ts' ? 'bin/www.ts' : 'bin/www'
+
   // Package
   const pkg: Package = {
     name: name,
     version: '0.0.0',
     private: true,
+    ...(format === 'cjs' ? {} : { type: 'module' }),
     scripts: {
-      start: 'node ./bin/www'
+      start: `node ./${www}`,
+      dev: `node --watch ./${www}`
+    },
+    engines: {
+      node: NODE_VERSION
     },
     dependencies: {
-      debug: '~2.6.9',
-      express: '~4.17.1'
+      debug: '^4.4.3',
+      express: EXPRESS_VERSION
     }
+  }
+  // written for --ts only, with the types of the dependencies
+  const devDependencies: Record<string, string> = Object.create(null)
+  // modules the app imports that ship no types (for --ts)
+  const untyped: string[] = []
+
+  if (options.test) {
+    pkg.scripts.test = 'node --test'
+  }
+
+  if (format === 'ts') {
+    pkg.scripts.typecheck = 'tsc'
+    devDependencies.typescript = '^7.1.2'
+    devDependencies['@types/node'] = '^22.20.8'
+    devDependencies['@types/debug'] = '^4.1.13'
   }
 
   // JavaScript
-  const app = loadTemplate('js/app.js')
-  const www = loadTemplate('js/www')
+  const app = loadTemplate(`${templates}/app${ext}`)
+  const wwwTemplate = loadTemplate(`${templates}/www`)
 
   // App name
-  www.locals.name = name
+  wwwTemplate.locals.name = name
 
   // App modules
-  const localModules: Record<string, string> = Object.create(null)
-  const modules: Record<string, string> = Object.create(null)
+  const imports: Import[] = []
+  const localModules: Import[] = []
   const mounts: Mount[] = []
   const uses: string[] = []
+  app.locals.imports = imports
   app.locals.localModules = localModules
-  app.locals.modules = modules
   app.locals.mounts = mounts
   app.locals.uses = uses
+  app.locals.path = !options.api
+  app.locals.sass = false
 
   // Request logger
-  modules.logger = 'morgan'
+  imports.push({ name: 'logger', module: 'morgan' })
   uses.push("logger('dev')")
-  pkg.dependencies.morgan = '~1.10.0'
+  pkg.dependencies.morgan = '^1.12.1'
+  devDependencies['@types/morgan'] = '^1.9.10'
 
   // Body parsers
   uses.push('express.json()')
-  uses.push('express.urlencoded({ extended: false })')
 
-  // Cookie parser
-  modules.cookieParser = 'cookie-parser'
-  uses.push('cookieParser()')
-  pkg.dependencies['cookie-parser'] = '~1.4.5'
+  if (!options.api) {
+    uses.push('express.urlencoded({ extended: false })')
+
+    // Cookie parser
+    imports.push({ name: 'cookieParser', module: 'cookie-parser' })
+    uses.push('cookieParser()')
+    pkg.dependencies['cookie-parser'] = '^1.4.7'
+    devDependencies['@types/cookie-parser'] = '^1.4.10'
+  }
 
   if (dir !== '.') {
     mkdir(dir, '.')
   }
 
-  mkdir(dir, 'public')
-  mkdir(dir, 'public/javascripts')
-  mkdir(dir, 'public/images')
-  mkdir(dir, 'public/stylesheets')
+  if (!options.api) {
+    mkdir(dir, 'public')
+    mkdir(dir, 'public/javascripts')
+    mkdir(dir, 'public/images')
+    mkdir(dir, 'public/stylesheets')
 
-  // copy css templates
-  switch (options.css) {
-    case 'less':
-      copyTemplateMulti('css', `${dir}/public/stylesheets`, '.less')
-      break
-    case 'stylus':
-      copyTemplateMulti('css', `${dir}/public/stylesheets`, '.styl')
-      break
-    case 'compass':
-      copyTemplateMulti('css', `${dir}/public/stylesheets`, '.scss')
-      break
-    case 'sass':
-      copyTemplateMulti('css', `${dir}/public/stylesheets`, '.sass')
-      break
-    default:
-      copyTemplateMulti('css', `${dir}/public/stylesheets`, '.css')
-      break
+    // copy css templates
+    switch (options.css) {
+      case 'less':
+        copyTemplateMulti('css', `${dir}/public/stylesheets`, '.less')
+        break
+      case 'stylus':
+        copyTemplateMulti('css', `${dir}/public/stylesheets`, '.styl')
+        break
+      case 'compass':
+        copyTemplateMulti('css', `${dir}/public/stylesheets`, '.scss')
+        break
+      case 'sass':
+        copyTemplateMulti('css', `${dir}/public/stylesheets`, '.sass')
+        break
+      default:
+        copyTemplateMulti('css', `${dir}/public/stylesheets`, '.css')
+        break
+    }
   }
 
   // copy route templates
   mkdir(dir, 'routes')
-  copyTemplateMulti('js/routes', `${dir}/routes`, '.js')
+  if (options.api) {
+    copyTemplate(`${templates}/api/users${ext}`, path.join(dir, `routes/users${ext}`))
+  } else {
+    copyTemplateMulti(`${templates}/routes`, `${dir}/routes`, ext)
+  }
 
-  if (options.view) {
+  if (options.api) {
+    app.locals.errors = 'json'
+    pkg.dependencies['http-errors'] = '^2.0.1'
+    devDependencies['@types/http-errors'] = '^2.0.5'
+  } else if (options.view) {
     // Copy view templates
     mkdir(dir, 'views')
-    pkg.dependencies['http-errors'] = '~1.7.2'
+    app.locals.errors = 'html'
+    pkg.dependencies['http-errors'] = '^2.0.1'
+    devDependencies['@types/http-errors'] = '^2.0.5'
     switch (options.view) {
       case 'dust':
         copyTemplateMulti('views', `${dir}/views`, '.dust')
@@ -236,6 +366,7 @@ function createApplication(name: string, dir: string, options: Options, done: (c
         break
     }
   } else {
+    app.locals.errors = false
     // Copy extra public files
     copyTemplate('js/index.html', path.join(dir, 'public/index.html'))
   }
@@ -243,55 +374,60 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   // CSS Engine support
   switch (options.css) {
     case 'compass':
-      modules.compass = 'node-compass'
+      imports.push({ name: 'compass', module: 'node-compass' })
       uses.push("compass({ mode: 'expanded' })")
-      pkg.dependencies['node-compass'] = '0.2.3'
+      pkg.dependencies['node-compass'] = '^0.2.4'
+      untyped.push('node-compass')
       break
     case 'less':
-      modules.lessMiddleware = 'less-middleware'
-      uses.push("lessMiddleware(path.join(__dirname, 'public'))")
-      pkg.dependencies['less-middleware'] = '~2.2.1'
+      imports.push({ name: 'lessMiddleware', module: 'less-middleware' })
+      uses.push(`lessMiddleware(path.join(${dirname}, 'public'))`)
+      pkg.dependencies['less-middleware'] = '^3.1.0'
+      devDependencies['@types/less-middleware'] = '^2.0.36'
       break
     case 'sass':
-      modules.sassMiddleware = 'node-sass-middleware'
-      uses.push(
-        "sassMiddleware({\n  src: path.join(__dirname, 'public'),\n  dest: path.join(__dirname, 'public'),\n  indentedSyntax: true, // true = .sass and false = .scss\n  sourceMap: true\n})"
-      )
-      pkg.dependencies['node-sass-middleware'] = '0.11.0'
+      // the sass package has no middleware: the app compiles on request
+      imports.push({ name: 'sass', module: 'sass', namespace: true })
+      app.locals.sass = true
+      pkg.dependencies.sass = '^2.3.0'
       break
     case 'stylus':
-      modules.stylus = 'stylus'
-      uses.push("stylus.middleware(path.join(__dirname, 'public'))")
-      pkg.dependencies.stylus = '0.54.5'
+      imports.push({ name: 'stylus', module: 'stylus' })
+      uses.push(`stylus.middleware(path.join(${dirname}, 'public'))`)
+      pkg.dependencies.stylus = '^0.64.0'
+      devDependencies['@types/stylus'] = '^0.48.43'
       break
   }
 
-  // Index router mount
-  localModules.indexRouter = './routes/index'
-  mounts.push({ path: '/', code: 'indexRouter' })
+  if (!options.api) {
+    // Index router mount
+    localModules.push({ name: 'indexRouter', module: `./routes/index${localExt}` })
+    mounts.push({ path: '/', code: 'indexRouter' })
+  }
 
   // User router mount
-  localModules.usersRouter = './routes/users'
+  localModules.push({ name: 'usersRouter', module: `./routes/users${localExt}` })
   mounts.push({ path: '/users', code: 'usersRouter' })
 
   // Template support
   let view: ViewLocals | false
   switch (options.view) {
     case 'dust':
-      modules.adaro = 'adaro'
+      imports.push({ name: 'adaro', module: 'adaro' })
       view = {
         engine: 'dust',
         render: 'adaro.dust()'
       }
-      pkg.dependencies.adaro = '~1.0.4'
+      pkg.dependencies.adaro = '^1.0.4'
+      untyped.push('adaro')
       break
     case 'ejs':
       view = { engine: 'ejs' }
-      pkg.dependencies.ejs = '~2.6.1'
+      pkg.dependencies.ejs = '^7.0.2'
       break
     case 'hbs':
       view = { engine: 'hbs' }
-      pkg.dependencies.hbs = '~4.0.4'
+      pkg.dependencies.hbs = '^4.4.0'
       break
     case 'hjs':
       view = { engine: 'hjs' }
@@ -303,15 +439,15 @@ function createApplication(name: string, dir: string, options: Options, done: (c
       break
     case 'pug':
       view = { engine: 'pug' }
-      pkg.dependencies.pug = '2.0.0-beta11'
+      pkg.dependencies.pug = '^3.0.4'
       break
     case 'twig':
       view = { engine: 'twig' }
-      pkg.dependencies.twig = '~0.10.3'
+      pkg.dependencies.twig = '^3.0.0'
       break
     case 'vash':
       view = { engine: 'vash' }
-      pkg.dependencies.vash = '~0.12.6'
+      pkg.dependencies.vash = '^0.13.0'
       break
     default:
       view = false
@@ -320,20 +456,50 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   app.locals.view = view
 
   // Static files
-  uses.push("express.static(path.join(__dirname, 'public'))")
+  if (!options.api) {
+    uses.push(`express.static(path.join(${dirname}, 'public'))`)
+  }
 
   if (options.git) {
     copyTemplate('js/gitignore', path.join(dir, '.gitignore'))
   }
 
-  // sort dependencies like npm(1)
+  // sort modules (local ones are added in order) and dependencies like npm(1)
+  imports.sort((a, b) => (a.name < b.name ? -1 : 1))
   pkg.dependencies = sortedObject(pkg.dependencies)
+  if (format === 'ts') {
+    pkg.devDependencies = sortedObject(devDependencies)
+  }
 
   // write files
-  write(path.join(dir, 'app.js'), app.render())
+  write(path.join(dir, `app${ext}`), app.render())
   write(path.join(dir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`)
   mkdir(dir, 'bin')
-  write(path.join(dir, 'bin/www'), www.render(), MODE_0755)
+  write(path.join(dir, www), wwwTemplate.render(), MODE_0755)
+
+  if (format === 'ts') {
+    copyTemplate('ts/tsconfig.json', path.join(dir, 'tsconfig.json'))
+
+    if (untyped.length > 0) {
+      const modules = loadTemplate('ts/modules.d.ts')
+      modules.locals.modules = untyped.sort()
+      write(path.join(dir, 'modules.d.ts'), modules.render())
+    }
+  }
+
+  if (options.test) {
+    const test = loadTemplate(`${templates}/test/app.test${ext}`)
+    test.locals.api = options.api
+    mkdir(dir, 'test')
+    write(path.join(dir, `test/app.test${ext}`), test.render())
+  }
+
+  if (options.docker) {
+    const dockerfile = loadTemplate('docker/Dockerfile')
+    dockerfile.locals.start = `./${www}`
+    write(path.join(dir, 'Dockerfile'), dockerfile.render())
+    copyTemplate('docker/dockerignore', path.join(dir, '.dockerignore'))
+  }
 
   const prompt = launchedFromCmd() ? '>' : '$'
 
@@ -353,6 +519,24 @@ function createApplication(name: string, dir: string, options: Options, done: (c
     console.log('     %s SET DEBUG=%s:* & npm start', prompt, name)
   } else {
     console.log('     %s DEBUG=%s:* npm start', prompt, name)
+  }
+
+  if (format === 'ts') {
+    console.log()
+    console.log('   check the types:')
+    console.log('     %s npm run typecheck', prompt)
+  }
+
+  if (options.test) {
+    console.log()
+    console.log('   run the tests:')
+    console.log('     %s npm test', prompt)
+  }
+
+  if (options.docker) {
+    console.log()
+    console.log('   build the Docker image (after npm install, which writes package-lock.json):')
+    console.log('     %s docker build -t %s .', prompt, name)
   }
 
   console.log()
@@ -420,6 +604,22 @@ function exit(code: number): void {
 }
 
 /**
+ * The first option given with `--api` that it cannot be combined with, as
+ * written in the usage, if any: an API has no views and no css.
+ */
+
+function apiConflict(options: Options): string | undefined {
+  if (typeof options.view === 'string') return '--view'
+  if (options.view === false) return '--no-view'
+  if (typeof options.css === 'string') return '--css'
+  if (options.ejs) return '--ejs'
+  if (options.hbs) return '--hbs'
+  if (options.hogan) return '--hogan'
+  if (options.pug) return '--pug'
+  return undefined
+}
+
+/**
  * Determine if launched from cmd.exe
  */
 
@@ -452,6 +652,8 @@ function loadTemplate(name: string): Template {
  */
 
 function main(options: Options, done: (code: number) => void): void {
+  const conflict = options.api ? apiConflict(options) : undefined
+
   // top-level argument direction
   if (options['!'].length > 0) {
     usage()
@@ -470,6 +672,10 @@ function main(options: Options, done: (code: number) => void): void {
   } else if (options.view === '') {
     usage()
     error("option `-v, --view <engine>' argument missing")
+    done(1)
+  } else if (conflict) {
+    usage()
+    error(`option \`--api' cannot be used with \`${conflict}'\nan API app has no views and no css`)
     done(1)
   } else {
     // Path
@@ -501,12 +707,22 @@ function main(options: Options, done: (code: number) => void): void {
       }
     }
 
-    // Default view engine
+    // Default view engine; none for an API
     if (options.view === true) {
+      options.view = options.api ? false : 'pug'
+    }
+
+    // Deprecated engines
+    if (options.view === 'jade') {
       warning(
-        "the default view engine will not be jade in future releases\nuse `--view=jade' or `--help' for additional options"
+        "the jade view engine is deprecated: jade has been renamed to pug\nuse `--view=pug' or `--help' for additional options"
       )
-      options.view = 'jade'
+    }
+
+    if (options.css === 'compass') {
+      warning(
+        "the compass css engine is deprecated: Compass is no longer maintained, and needs Ruby\nuse `--css=sass' or `--help' for additional options"
+      )
     }
 
     // Generate application
@@ -552,13 +768,18 @@ function parseArguments(argv: string[]): Options {
     '!': [],
     css: true,
     view: true,
+    api: false,
+    docker: false,
     ejs: false,
+    esm: false,
     force: false,
     git: false,
     hbs: false,
     help: false,
     hogan: false,
     pug: false,
+    test: false,
+    ts: false,
     version: false
   }
 
@@ -584,9 +805,15 @@ function parseInto(options: Options, argv: string[]): void {
     if (token.kind === 'positional') {
       options._.push(token.value)
     } else if (token.kind === 'option') {
-      const name = token.name
+      const negated = token.name.startsWith('no-')
+      const written = negated ? token.name.slice(3) : token.name
+      const name = OPTION_ALIASES[written] ?? written
 
-      if (STRING_OPTIONS.includes(name)) {
+      if (negated && (BOOLEAN_OPTIONS.includes(name) || STRING_OPTIONS.includes(name))) {
+        options[name as BooleanOption | StringOption] = false
+      } else if (negated) {
+        options['!'].push(argv[token.index] as string)
+      } else if (STRING_OPTIONS.includes(name)) {
         if (token.value === undefined) {
           options[name as StringOption] = ''
         } else if (!token.inlineValue && /^--?[^-]/.test(token.value)) {
@@ -599,11 +826,6 @@ function parseInto(options: Options, argv: string[]): void {
         }
       } else if (BOOLEAN_OPTIONS.includes(name)) {
         options[name as BooleanOption] = token.value !== 'false'
-      } else if (
-        name.startsWith('no-') &&
-        (BOOLEAN_OPTIONS.includes(name.slice(3)) || STRING_OPTIONS.includes(name.slice(3)))
-      ) {
-        options[name.slice(3) as BooleanOption | StringOption] = false
       } else {
         options['!'].push(argv[token.index] as string)
       }
@@ -635,12 +857,17 @@ function usage(): void {
   console.log('        --hbs            add handlebars engine support')
   console.log('    -H, --hogan          add hogan.js engine support')
   console.log(
-    '    -v, --view <engine>  add view <engine> support (dust|ejs|hbs|hjs|jade|pug|twig|vash) (defaults to jade)'
+    '    -v, --view <engine>  add view <engine> support (dust|ejs|hbs|hjs|jade|pug|twig|vash) (defaults to pug)'
   )
   console.log('        --no-view        use static html instead of view engine')
   console.log(
     '    -c, --css <engine>   add stylesheet <engine> support (less|stylus|compass|sass) (defaults to plain css)'
   )
+  console.log('        --api            generate a JSON API app (no views, public files or css)')
+  console.log('        --esm            use ES modules (import and export)')
+  console.log('        --ts             use TypeScript, run by Node.js without a build step (alias: --typescript)')
+  console.log('        --test           add tests on node:test')
+  console.log('        --docker         add a Dockerfile and .dockerignore')
   console.log('        --git            add .gitignore')
   console.log('    -f, --force          force on non-empty directory')
   console.log('    --version            output the version number')
