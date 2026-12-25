@@ -1,0 +1,16 @@
+FROM node:24-alpine
+
+ENV NODE_ENV=production
+WORKDIR /app
+
+# install the dependencies from package-lock.json, without devDependencies:
+# a new app has package-lock.json only once `npm install` has run
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY . .
+
+# run as the unprivileged user the node image provides
+USER node
+EXPOSE 3000
+CMD ["node", "<%- start %>"]

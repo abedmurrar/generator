@@ -1,0 +1,54 @@
+var assert = require('node:assert');
+var { once } = require('node:events');
+var { after, before, test } = require('node:test');
+var app = require('../app');
+
+var server;
+var baseUrl;
+
+before(async function() {
+  server = app.listen(0);
+  await once(server, 'listening');
+  baseUrl = 'http://127.0.0.1:' + server.address().port;
+});
+
+after(function() {
+  server.close();
+  server.closeAllConnections();
+});
+
+<% if (api) { -%>
+test('GET /users responds with the users as JSON', async function() {
+  var res = await fetch(baseUrl + '/users');
+  assert.strictEqual(res.status, 200);
+  assert.match(res.headers.get('content-type'), /application\/json/);
+  assert.deepStrictEqual(await res.json(), [
+    { id: 1, name: 'Ada Lovelace' },
+    { id: 2, name: 'Alan Turing' }
+  ]);
+});
+
+test('GET /does_not_exist responds with a JSON 404', async function() {
+  var res = await fetch(baseUrl + '/does_not_exist');
+  assert.strictEqual(res.status, 404);
+  var body = await res.json();
+  assert.strictEqual(body.error.message, 'Not Found');
+});
+<% } else { -%>
+test('GET / responds with the home page', async function() {
+  var res = await fetch(baseUrl + '/');
+  assert.strictEqual(res.status, 200);
+  assert.match(await res.text(), /<title>Express<\/title>/);
+});
+
+test('GET /users responds with a resource', async function() {
+  var res = await fetch(baseUrl + '/users');
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(await res.text(), 'respond with a resource');
+});
+
+test('GET /does_not_exist responds with 404', async function() {
+  var res = await fetch(baseUrl + '/does_not_exist');
+  assert.strictEqual(res.status, 404);
+});
+<% } -%>

@@ -50,3 +50,45 @@ jobs:
       # line, branch and function coverage of bin/express-cli.js, collected
       # from the CLI's child processes
       - run: npm run test-ci
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --include=dev
+      - run: npm run build
+      # a --docker app and a --ts --docker app: npm install writes the
+      # package-lock.json the Dockerfile copies, then the image must build,
+      # answer GET / with 200, and run the app (PID 1) as the node user
+      - name: Build and run the generated apps' images
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli="$PWD/bin/express-cli.js"
+          cd "$RUNNER_TEMP"
+          port=3000
+          for args in "--docker" "--ts --docker"; do
+            name="docker-app-$port"
+            node "$cli" $args "$name"
+            (cd "$name" && npm install --no-audit --no-fund && docker build -t "$name" .)
+            docker run -d --name "$name" -p "$port:3000" "$name"
+            for _ in $(seq 1 30); do
+              curl -fsS -o /dev/null "http://127.0.0.1:$port/" && break
+              sleep 1
+            done
+            status=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")
+            user=$(docker exec "$name" stat -c %U /proc/1)
+            command=$(docker exec "$name" cat /proc/1/cmdline | tr '\0' ' ')
+            docker logs "$name"
+            echo "express $args: GET / gave $status; PID 1 is '$command' as $user"
+            test "$status" = 200
+            test "$user" = node
+            docker rm -f "$name"
+            port=$((port + 1))
+          done

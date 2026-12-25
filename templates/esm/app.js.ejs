@@ -1,0 +1,94 @@
+<% if (errors) { -%>
+import createError from 'http-errors';
+<% } -%>
+import express from 'express';
+<% if (errors) { -%>
+import http from 'node:http';
+<% } -%>
+<% if (path) { -%>
+import path from 'node:path';
+<% } -%>
+<% imports.forEach(function (imp) { -%>
+import <% if (imp.namespace) { %>* as <% } %><%- imp.name %> from '<%- imp.module %>';
+<% }); -%>
+
+<% localModules.forEach(function (local) { -%>
+import <%- local.name %> from '<%- local.module %>';
+<% }); -%>
+
+const app = express();
+
+<% if (view) { -%>
+// view engine setup
+<% if (view.render) { -%>
+app.engine('<%- view.engine %>', <%- view.render %>);
+<% } -%>
+app.set('views', path.join(import.meta.dirname, 'views'));
+app.set('view engine', '<%- view.engine %>');
+
+<% } -%>
+<% uses.forEach(function (use) { -%>
+app.use(<%- use %>);
+<% }); -%>
+
+<% if (sass) { -%>
+// compile the Sass stylesheet: on each request in development, once otherwise
+let css;
+
+app.get('/stylesheets/style.css', async function (req, res) {
+  if (css === undefined || req.app.get('env') === 'development') {
+    const result = await sass.compileAsync(path.join(import.meta.dirname, 'public', 'stylesheets', 'style.sass'));
+    css = result.css;
+  }
+  res.type('css').send(css);
+});
+
+<% } -%>
+<% mounts.forEach(function (mount) { -%>
+app.use(<%= mount.path %>, <%- mount.code %>);
+<% }); -%>
+
+<% if (errors) { -%>
+// catch 404 and forward to error handler
+app.use(function (req, res, next) {
+  next(createError(404));
+});
+
+<% } -%>
+<% if (errors === 'json') { -%>
+// error handler
+app.use(function (err, req, res, next) {
+  const status = err.status || 500;
+  const development = req.app.get('env') === 'development';
+
+  // the stack only in development; elsewhere only the message of an error
+  // made to be shown (err.expose, like a 404's), and the standard message
+  // of the status otherwise (like a 500's)
+  res.status(status);
+  res.json({
+    error: {
+      message: development || err.expose ? err.message : http.STATUS_CODES[status],
+      stack: development ? err.stack : undefined
+    }
+  });
+});
+
+<% } else if (errors) { -%>
+// error handler
+app.use(function (err, req, res, next) {
+  const status = err.status || 500;
+  const development = req.app.get('env') === 'development';
+
+  // set locals: the error and its message in development; elsewhere only
+  // the message of an error made to be shown (err.expose, like a 404's),
+  // and the standard message of the status otherwise (like a 500's)
+  res.locals.message = development || err.expose ? err.message : http.STATUS_CODES[status];
+  res.locals.error = development ? err : {};
+
+  // render the error page
+  res.status(status);
+  res.render('error');
+});
+
+<% } -%>
+export default app;

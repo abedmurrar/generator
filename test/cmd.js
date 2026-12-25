@@ -5,27 +5,26 @@
 // argument parsing. Requests go through the global fetch (no supertest).
 
 const assert = require('node:assert')
-const { exec, spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
-const { after, before, describe, it } = require('node:test')
+const { before, describe, it } = require('node:test')
 const validateNpmName = require('validate-npm-package-name')
-const AppRunner = require('./support/app-runner')
+const {
+  NPM_INSTALL_TIMEOUT,
+  describeNpmStart,
+  npm,
+  readPackage,
+  run,
+  runRaw,
+  testEnvironments
+} = require('./support/cli')
 const utils = require('./support/utils')
 
-const APP_START_STOP_TIMEOUT = 10000
-const PKG_PATH = path.resolve(__dirname, '..', 'package.json')
-const BIN_PATH = path.resolve(path.dirname(PKG_PATH), require(PKG_PATH).bin.express)
-const NPM_INSTALL_TIMEOUT = 300000 // 5 minutes
-const STDERR_MAX_BUFFER = 5 * 1024 * 1024 // 5mb
-const TEMP_DIR = utils.tmpDir()
 const WIN32_PRELOAD = path.join(__dirname, 'support', 'win32.js')
 
-describe('express(1)', () => {
-  after(() => {
-    fs.rmSync(TEMP_DIR, { recursive: true, force: true })
-  })
+const setupTestEnvironment = testEnvironments()
 
+describe('express(1)', () => {
   describe('(no args)', () => {
     const ctx = setupTestEnvironment('express(1) (no args)')
 
@@ -37,14 +36,9 @@ describe('express(1)', () => {
       assert.strictEqual(ctx.files.length, 16)
     })
 
-    it('should print jade view warning', () => {
-      assert.ok(
-        ctx.warnings.some(
-          (warn) =>
-            warn ===
-            "the default view engine will not be jade in future releases\nuse `--view=jade' or `--help' for additional options"
-        )
-      )
+    it('should print no warning', () => {
+      // upstream warned that jade would stop being the default; pug is
+      assert.deepStrictEqual(ctx.warnings, [])
     })
 
     it('should provide debug instructions', () => {
@@ -53,10 +47,10 @@ describe('express(1)', () => {
 
     itShouldHaveBasicFiles(ctx)
 
-    it('should have jade templates', () => {
-      assert.notStrictEqual(ctx.files.indexOf('views/error.jade'), -1)
-      assert.notStrictEqual(ctx.files.indexOf('views/index.jade'), -1)
-      assert.notStrictEqual(ctx.files.indexOf('views/layout.jade'), -1)
+    it('should have pug templates', () => {
+      assert.notStrictEqual(ctx.files.indexOf('views/error.pug'), -1)
+      assert.notStrictEqual(ctx.files.indexOf('views/index.pug'), -1)
+      assert.notStrictEqual(ctx.files.indexOf('views/layout.pug'), -1)
     })
 
     it('should have a package.json file', () => {
@@ -69,22 +63,26 @@ describe('express(1)', () => {
           '  "version": "0.0.0",\n' +
           '  "private": true,\n' +
           '  "scripts": {\n' +
-          '    "start": "node ./bin/www"\n' +
+          '    "start": "node ./bin/www",\n' +
+          '    "dev": "node --watch ./bin/www"\n' +
+          '  },\n' +
+          '  "engines": {\n' +
+          '    "node": ">=22.18"\n' +
           '  },\n' +
           '  "dependencies": {\n' +
-          '    "cookie-parser": "~1.4.5",\n' +
-          '    "debug": "~2.6.9",\n' +
-          '    "express": "~4.17.1",\n' +
-          '    "http-errors": "~1.7.2",\n' +
-          '    "jade": "~1.11.0",\n' +
-          '    "morgan": "~1.10.0"\n' +
+          '    "cookie-parser": "^1.4.7",\n' +
+          '    "debug": "^4.4.3",\n' +
+          '    "express": "npm:@abedmurrar/express@^5.4.1",\n' +
+          '    "http-errors": "^2.0.1",\n' +
+          '    "morgan": "^1.12.1",\n' +
+          '    "pug": "^3.0.4"\n' +
           '  }\n' +
           '}\n'
       )
     })
 
     it('should have installable dependencies', { timeout: NPM_INSTALL_TIMEOUT }, async () => {
-      await npmInstall(ctx.dir)
+      await npm(ctx.dir, 'install')
     })
 
     it('should export an express app from app.js', () => {
@@ -250,10 +248,10 @@ describe('express(1)', () => {
       assert.notStrictEqual(ctx.files.indexOf('foo/package.json'), -1)
     })
 
-    it('should have jade templates', () => {
-      assert.notStrictEqual(ctx.files.indexOf('foo/views/error.jade'), -1)
-      assert.notStrictEqual(ctx.files.indexOf('foo/views/index.jade'), -1)
-      assert.notStrictEqual(ctx.files.indexOf('foo/views/layout.jade'), -1)
+    it('should have pug templates', () => {
+      assert.notStrictEqual(ctx.files.indexOf('foo/views/error.pug'), -1)
+      assert.notStrictEqual(ctx.files.indexOf('foo/views/index.pug'), -1)
+      assert.notStrictEqual(ctx.files.indexOf('foo/views/layout.pug'), -1)
     })
 
     it('should accept a numeric directory name', async () => {
@@ -304,14 +302,17 @@ describe('express(1)', () => {
       })
     })
 
-    describeCss('less', { file: 'style.less', dependency: 'less-middleware' })
-    describeCss('sass', {
-      file: 'style.sass',
-      dependency: 'node-sass-middleware',
-      // node-sass-middleware 0.11.0 needs node-sass 4, which has no binary
-      // for Node.js 22+ and fails to compile (its node-gyp 3 needs Python 2)
-      skipInstall: 'node-sass 4 does not install on Node.js 22+'
+    describeCss('less', {
+      file: 'style.less',
+      dependency: 'less-middleware',
+      warnings: [
+        "the less css engine has a known vulnerability: less-middleware depends on less 3, which depends on the deprecated\nrequest package and a form-data with a critical advisory (GHSA-fjxv-7rqg-78g4)\nuse `--css=sass' or `--help' for additional options"
+      ]
     })
+    // the sass package, which has no middleware: the app compiles the
+    // stylesheet on request (upstream's node-sass 4 does not install on
+    // Node.js 22+)
+    describeCss('sass', { file: 'style.sass', dependency: 'sass' })
     describeCss('stylus', { file: 'style.styl', dependency: 'stylus' })
 
     describe('compass', () => {
@@ -319,9 +320,16 @@ describe('express(1)', () => {
       const ctx = setupTestEnvironment('express(1) --css engine compass')
 
       it('should create basic app with compass files', async () => {
-        const { stdout } = await run(ctx.dir, ['--css', 'compass'])
+        const { stdout, warnings } = await run(ctx.dir, ['--css', 'compass'])
         ctx.files = utils.parseCreatedFiles(stdout, ctx.dir)
+        ctx.warnings = warnings
         assert.strictEqual(ctx.files.length, 16, 'should have 16 files')
+      })
+
+      it('should warn that compass is deprecated', () => {
+        assert.deepStrictEqual(ctx.warnings, [
+          "the compass css engine is deprecated: Compass is no longer maintained, and needs Ruby\nuse `--css=sass' or `--help' for additional options"
+        ])
       })
 
       itShouldHaveBasicFiles(ctx)
@@ -394,10 +402,10 @@ describe('express(1)', () => {
       assert.notStrictEqual(ctx.files.indexOf('.gitignore'), -1, 'should have .gitignore file')
     })
 
-    it('should have jade templates', () => {
-      assert.notStrictEqual(ctx.files.indexOf('views/error.jade'), -1)
-      assert.notStrictEqual(ctx.files.indexOf('views/index.jade'), -1)
-      assert.notStrictEqual(ctx.files.indexOf('views/layout.jade'), -1)
+    it('should have pug templates', () => {
+      assert.notStrictEqual(ctx.files.indexOf('views/error.pug'), -1)
+      assert.notStrictEqual(ctx.files.indexOf('views/index.pug'), -1)
+      assert.notStrictEqual(ctx.files.indexOf('views/layout.pug'), -1)
     })
 
     it('should not add .gitignore with --no-git', async () => {
@@ -502,7 +510,7 @@ describe('express(1)', () => {
     })
 
     it('should have installable dependencies', { timeout: NPM_INSTALL_TIMEOUT }, async () => {
-      await npmInstall(ctx.dir)
+      await npm(ctx.dir, 'install')
     })
 
     describeNpmStart(ctx, [
@@ -571,7 +579,14 @@ describe('express(1)', () => {
       })
     })
 
-    describeEngine('dust', { count: 15, dependency: 'adaro', templates: ['error', 'index'] })
+    describeEngine('dust', {
+      count: 15,
+      dependency: 'adaro',
+      templates: ['error', 'index'],
+      warnings: [
+        "the dust view engine has a known vulnerability: adaro depends on dustjs-linkedin 2.7, which has a high severity\nprototype pollution advisory (GHSA-c6rp-wrp9-qr4q), and neither is maintained\nuse `--view=pug' or `--help' for additional options"
+      ]
+    })
     describeEngine('ejs', { count: 15, dependency: 'ejs', templates: ['error', 'index'] })
     describeEngine('hbs', { count: 16, dependency: 'hbs', templates: ['error', 'index', 'layout'] })
     describeEngine('hjs', {
@@ -581,22 +596,13 @@ describe('express(1)', () => {
       title: 'should create basic app with hogan templates'
     })
 
-    describe('jade', () => {
-      // not installed: the same app as `express` with no arguments
-      const ctx = setupTestEnvironment('express(1) --view engine jade')
-
-      it('should create basic app with jade templates', async () => {
-        const { stdout, warnings } = await run(ctx.dir, ['--view', 'jade'])
-        ctx.files = utils.parseCreatedFiles(stdout, ctx.dir)
-        assert.strictEqual(ctx.files.length, 16)
-        assert.deepStrictEqual(warnings, [])
-      })
-
-      it('should have jade templates', () => {
-        assert.notStrictEqual(ctx.files.indexOf('views/error.jade'), -1)
-        assert.notStrictEqual(ctx.files.indexOf('views/index.jade'), -1)
-        assert.notStrictEqual(ctx.files.indexOf('views/layout.jade'), -1)
-      })
+    describeEngine('jade', {
+      count: 16,
+      dependency: 'jade',
+      templates: ['error', 'index', 'layout'],
+      warnings: [
+        "the jade view engine is deprecated: jade has been renamed to pug\nuse `--view=pug' or `--help' for additional options"
+      ]
     })
 
     describeEngine('pug', { count: 16, dependency: 'pug', templates: ['error', 'index', 'layout'] })
@@ -606,9 +612,9 @@ describe('express(1)', () => {
 })
 
 /**
- * Upstream's `--css <engine>` suite: the files, the dependency, the install,
- * and `npm start` serving the compiled stylesheet. `spec.skipInstall` skips
- * the install and `npm start`, giving the reason.
+ * Upstream's `--css <engine>` suite: the files, the warnings (none unless
+ * `spec.warnings`), the dependency, the install, and `npm start` serving
+ * the compiled stylesheet.
  */
 
 function describeCss(engine, spec) {
@@ -616,9 +622,10 @@ function describeCss(engine, spec) {
     const ctx = setupTestEnvironment(`express(1) --css engine ${engine}`)
 
     it(`should create basic app with ${engine} files`, async () => {
-      const { stdout } = await run(ctx.dir, ['--css', engine])
+      const { stdout, warnings } = await run(ctx.dir, ['--css', engine])
       ctx.files = utils.parseCreatedFiles(stdout, ctx.dir)
       assert.strictEqual(ctx.files.length, 16, 'should have 16 files')
+      assert.deepStrictEqual(warnings, spec.warnings || [])
     })
 
     itShouldHaveBasicFiles(ctx)
@@ -631,24 +638,20 @@ function describeCss(engine, spec) {
       assert.strictEqual(typeof readPackage(ctx.dir).dependencies[spec.dependency], 'string')
     })
 
-    it('should have installable dependencies', { timeout: NPM_INSTALL_TIMEOUT, skip: spec.skipInstall }, async () => {
-      await npmInstall(ctx.dir)
+    it('should have installable dependencies', { timeout: NPM_INSTALL_TIMEOUT }, async () => {
+      await npm(ctx.dir, 'install')
     })
 
-    describeNpmStart(
-      ctx,
-      [
-        ['should respond to HTTP request', '/', 200, /<title>Express<\/title>/],
-        ['should respond with stylesheet', '/stylesheets/style.css', 200, /sans-serif/]
-      ],
-      spec.skipInstall
-    )
+    describeNpmStart(ctx, [
+      ['should respond to HTTP request', '/', 200, /<title>Express<\/title>/],
+      ['should respond with stylesheet', '/stylesheets/style.css', 200, /sans-serif/]
+    ])
   })
 }
 
 /**
- * Upstream's `--view <engine>` suite: the files, the dependency, the
- * install, and `npm start`.
+ * Upstream's `--view <engine>` suite: the files, the warnings (none unless
+ * `spec.warnings`), the dependency, the install, and `npm start`.
  */
 
 function describeEngine(engine, spec) {
@@ -656,9 +659,10 @@ function describeEngine(engine, spec) {
     const ctx = setupTestEnvironment(`express(1) --view engine ${engine}`)
 
     it(spec.title || `should create basic app with ${engine} templates`, async () => {
-      const { stdout } = await run(ctx.dir, ['--view', engine])
+      const { stdout, warnings } = await run(ctx.dir, ['--view', engine])
       ctx.files = utils.parseCreatedFiles(stdout, ctx.dir)
       assert.strictEqual(ctx.files.length, spec.count, `should have ${spec.count} files`)
+      assert.deepStrictEqual(warnings, spec.warnings || [])
     })
 
     itShouldHaveBasicFiles(ctx)
@@ -675,7 +679,7 @@ function describeEngine(engine, spec) {
     })
 
     it('should have installable dependencies', { timeout: NPM_INSTALL_TIMEOUT }, async () => {
-      await npmInstall(ctx.dir)
+      await npm(ctx.dir, 'install')
     })
 
     describeNpmStart(ctx, [
@@ -685,125 +689,10 @@ function describeEngine(engine, spec) {
   })
 }
 
-/**
- * Upstream's `npm start` suite: start the installed app, make each request
- * [title, path, status, body pattern], then stop the app. Skipped, with the
- * reason, when `skip` is given.
- */
-
-function describeNpmStart(ctx, requests, skip) {
-  describe('npm start', { skip }, () => {
-    let app
-
-    before(() => {
-      app = new AppRunner(ctx.dir)
-    })
-
-    after(() => app.stop(), { timeout: APP_START_STOP_TIMEOUT })
-
-    it('should start app', { timeout: APP_START_STOP_TIMEOUT }, async () => {
-      await app.start()
-    })
-
-    for (const [title, pathname, status, body] of requests) {
-      it(title, async () => {
-        const res = await fetch(app.url(pathname))
-        const text = await res.text()
-        assert.strictEqual(res.status, status)
-        assert.ok(body.test(text), `body should match ${body}: ${text}`)
-      })
-    }
-  })
-}
-
 function itShouldHaveBasicFiles(ctx) {
   it('should have basic files', () => {
     assert.notStrictEqual(ctx.files.indexOf('bin/www'), -1, 'should have bin/www file')
     assert.notStrictEqual(ctx.files.indexOf('app.js'), -1, 'should have app.js file')
     assert.notStrictEqual(ctx.files.indexOf('package.json'), -1, 'should have package.json file')
   })
-}
-
-function npmInstall(dir) {
-  const env = utils.childEnvironment()
-
-  return new Promise((resolve, reject) => {
-    exec('npm install', { cwd: dir, env: env, maxBuffer: STDERR_MAX_BUFFER }, (err, _stdout, stderr) => {
-      if (err) {
-        err.message += stderr
-        reject(err)
-        return
-      }
-
-      resolve()
-    })
-  })
-}
-
-function readPackage(dir) {
-  return JSON.parse(fs.readFileSync(path.resolve(dir, 'package.json'), 'utf8'))
-}
-
-/**
- * Run the CLI, which must exit with 0 and print nothing on stderr but
- * warnings. Resolves with stdout (colors replaced by stripColors()) and the
- * warnings.
- */
-
-async function run(dir, args) {
-  const { code, stdout, stderr } = await runRaw(dir, args)
-
-  process.stderr.write(utils.stripWarnings(stderr))
-
-  assert.strictEqual(utils.stripWarnings(stderr), '')
-  assert.strictEqual(code, 0)
-
-  return { stdout: utils.stripColors(stdout), warnings: utils.parseWarnings(stderr) }
-}
-
-/**
- * Run the CLI in `dir`. Options: `stdin` (written, then stdin is closed),
- * `env`, and `execArgv` (Node.js options before the CLI's path).
- */
-
-function runRaw(dir, args, options = {}) {
-  return new Promise((resolve, reject) => {
-    const argv = [...(options.execArgv || []), BIN_PATH, ...args]
-    let stderr = ''
-    let stdout = ''
-
-    const child = spawn(process.execPath, argv, {
-      cwd: dir,
-      env: options.env || process.env
-    })
-
-    child.stdout.setEncoding('utf8')
-    child.stdout.on('data', (str) => {
-      stdout += str
-    })
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', (str) => {
-      stderr += str
-    })
-
-    child.on('close', (code) => resolve({ code, stdout, stderr }))
-    child.on('error', reject)
-
-    child.stdin.end(options.stdin)
-  })
-}
-
-function setupTestEnvironment(name) {
-  const ctx = {}
-
-  before(() => {
-    ctx.dir = path.join(TEMP_DIR, name.replace(/[<>]/g, ''))
-    fs.mkdirSync(ctx.dir, { recursive: true })
-  })
-
-  after(() => {
-    fs.rmSync(ctx.dir, { recursive: true, force: true })
-  })
-
-  return ctx
 }

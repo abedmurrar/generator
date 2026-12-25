@@ -9,22 +9,22 @@ const WARNINGS_REGEXP = /[\r\n]((?:\x20{2}warning: [^\r\n]+\r?\n)+)\r?\n/g
 module.exports.childEnvironment = childEnvironment
 module.exports.parseCreatedFiles = parseCreatedFiles
 module.exports.parseWarnings = parseWarnings
-module.exports.readTree = readTree
 module.exports.stripColors = stripColors
 module.exports.stripWarnings = stripWarnings
 module.exports.tmpDir = tmpDir
 
 /**
  * The environment for npm and the generated apps: this one without npm's
- * variables, and without NODE_V8_COVERAGE, so that the coverage run
- * (test-ci) collects coverage of the CLI only, not of npm or the apps.
+ * variables, without NODE_V8_COVERAGE, so that the coverage run (test-ci)
+ * collects coverage of the CLI only, not of npm or the apps, and without
+ * NODE_TEST_CONTEXT, so that an app's own `node --test` reports as usual.
  */
 
 function childEnvironment() {
   const env = Object.create(null)
 
   for (const key in process.env) {
-    if (key.slice(0, 4) !== 'npm_' && key !== 'NODE_V8_COVERAGE') {
+    if (key.slice(0, 4) !== 'npm_' && key !== 'NODE_V8_COVERAGE' && key !== 'NODE_TEST_CONTEXT') {
       env[key] = process.env[key]
     }
   }
@@ -69,28 +69,6 @@ function parseWarnings(str) {
   }
 
   return warnings
-}
-
-/**
- * Every file and directory under `dir`, sorted by path ('/' separated),
- * with the contents of each file and, off Windows, its permission bits.
- */
-
-function readTree(dir) {
-  const tree = []
-
-  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    const file = path.join(entry.parentPath, entry.name)
-
-    tree.push({
-      path: path.relative(dir, file).replace(/\\/g, '/'),
-      type: entry.isDirectory() ? 'directory' : 'file',
-      mode: process.platform === 'win32' ? null : fs.statSync(file).mode & 0o777,
-      contents: entry.isDirectory() ? null : fs.readFileSync(file)
-    })
-  }
-
-  return tree.sort((a, b) => (a.path < b.path ? -1 : 1))
 }
 
 function stripColors(str) {
