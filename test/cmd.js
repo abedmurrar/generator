@@ -305,7 +305,13 @@ describe('express(1)', () => {
     })
 
     describeCss('less', { file: 'style.less', dependency: 'less-middleware' })
-    describeCss('sass', { file: 'style.sass', dependency: 'node-sass-middleware' })
+    describeCss('sass', {
+      file: 'style.sass',
+      dependency: 'node-sass-middleware',
+      // node-sass-middleware 0.11.0 needs node-sass 4, which has no binary
+      // for Node.js 22+ and fails to compile (its node-gyp 3 needs Python 2)
+      skipInstall: 'node-sass 4 does not install on Node.js 22+'
+    })
     describeCss('stylus', { file: 'style.styl', dependency: 'stylus' })
 
     describe('compass', () => {
@@ -601,7 +607,8 @@ describe('express(1)', () => {
 
 /**
  * Upstream's `--css <engine>` suite: the files, the dependency, the install,
- * and `npm start` serving the compiled stylesheet.
+ * and `npm start` serving the compiled stylesheet. `spec.skipInstall` skips
+ * the install and `npm start`, giving the reason.
  */
 
 function describeCss(engine, spec) {
@@ -624,14 +631,18 @@ function describeCss(engine, spec) {
       assert.strictEqual(typeof readPackage(ctx.dir).dependencies[spec.dependency], 'string')
     })
 
-    it('should have installable dependencies', { timeout: NPM_INSTALL_TIMEOUT }, async () => {
+    it('should have installable dependencies', { timeout: NPM_INSTALL_TIMEOUT, skip: spec.skipInstall }, async () => {
       await npmInstall(ctx.dir)
     })
 
-    describeNpmStart(ctx, [
-      ['should respond to HTTP request', '/', 200, /<title>Express<\/title>/],
-      ['should respond with stylesheet', '/stylesheets/style.css', 200, /sans-serif/]
-    ])
+    describeNpmStart(
+      ctx,
+      [
+        ['should respond to HTTP request', '/', 200, /<title>Express<\/title>/],
+        ['should respond with stylesheet', '/stylesheets/style.css', 200, /sans-serif/]
+      ],
+      spec.skipInstall
+    )
   })
 }
 
@@ -676,11 +687,12 @@ function describeEngine(engine, spec) {
 
 /**
  * Upstream's `npm start` suite: start the installed app, make each request
- * [title, path, status, body pattern], then stop the app.
+ * [title, path, status, body pattern], then stop the app. Skipped, with the
+ * reason, when `skip` is given.
  */
 
-function describeNpmStart(ctx, requests) {
-  describe('npm start', () => {
+function describeNpmStart(ctx, requests, skip) {
+  describe('npm start', { skip }, () => {
     let app
 
     before(() => {

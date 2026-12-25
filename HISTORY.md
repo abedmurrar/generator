@@ -20,7 +20,9 @@
   * No `var`: `const` and `let` (Biome's `noVar` rule)
   * Tests on `node:test`: every case of upstream's test/cmd.js, with the
     global `fetch` in place of supertest, plus the prompt, the cmd.exe
-    instructions and the argument parsing
+    instructions and the argument parsing. The `--css sass` app's install
+    and start tests are skipped: its node-sass-middleware 0.11.0 needs
+    node-sass 4, which does not install on Node.js 22+
   * A test that runs upstream's CLI (kept in test/fixtures/upstream, with the
     dependency versions upstream pinned) and this one on the same 45 sets of
     arguments, and compares the exit codes, the output and the generated
