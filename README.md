@@ -2,22 +2,37 @@
 
 [Express'](https://www.npmjs.com/package/express) application generator.
 
-[![NPM Version][npm-image]][npm-url]
-[![NPM Downloads][downloads-image]][downloads-url]
-[![Linux Build][github-actions-ci-image]][github-actions-ci-url]
-[![Windows Build][appveyor-image]][appveyor-url]
+[![CI][ci-image]][ci-url]
+
+## This fork
+
+This is [abedmurrar/generator](https://github.com/abedmurrar/generator), a fork
+of [expressjs/generator](https://github.com/expressjs/generator) (by TJ
+Holowaychuk and contributors, MIT License) from upstream's master, 65 commits
+after the express-generator 4.16.1 release. It generates the same apps, byte
+for byte (a test runs upstream's CLI and this one on the same arguments and
+compares the output and every generated file), and differs in how it is
+built:
+
+  * strict TypeScript in `src/`, compiled to `bin/express-cli.js`
+  * Node.js 22 or newer, and one dependency (ejs) in place of five
+  * tests on `node:test`, with 100% coverage of the compiled CLI, on Node.js
+    22, 24 and 26, on Linux and Windows
+
+See [HISTORY.md](HISTORY.md) for the details. It is not published to npm.
 
 ## Installation
 
-```sh
-$ npm install -g express-generator
-```
-
-You can also run the application generator with the `npx` command (available since Node.js 8.2.0).
+From a clone of this repository:
 
 ```sh
-$ npx express-generator
+$ npm install
+$ npm run build
+$ npm link
 ```
+
+That puts the `express` command on your `PATH`. (`npm install -g
+express-generator` and `npx express-generator` install upstream's package.)
 
 ## Quick Start
 
@@ -57,15 +72,21 @@ This generator can also be further configured with the following command line fl
     -f, --force          force on non-empty directory
     -h, --help           output usage information
 
+## Testing
+
+```sh
+$ npm test
+$ npm run lint
+$ npm run typecheck
+```
+
+`npm test` builds the CLI, then generates apps, installs their dependencies
+with `npm install` and starts them, so it needs network access and takes a
+few minutes. `npm run test-ci` also checks for 100% coverage of the CLI.
+
 ## License
 
 [MIT](LICENSE)
 
-[npm-image]: https://img.shields.io/npm/v/express-generator.svg
-[npm-url]: https://npmjs.org/package/express-generator
-[appveyor-image]: https://img.shields.io/appveyor/ci/dougwilson/generator/master.svg?label=windows
-[appveyor-url]: https://ci.appveyor.com/project/dougwilson/generator
-[downloads-image]: https://img.shields.io/npm/dm/express-generator.svg
-[downloads-url]: https://npmjs.org/package/express-generator
-[github-actions-ci-image]: https://img.shields.io/github/workflow/status/expressjs/generator/ci/master?label=linux
-[github-actions-ci-url]: https://github.com/expressjs/generator/actions/workflows/ci.yml
+[ci-image]: https://github.com/abedmurrar/generator/actions/workflows/ci.yml/badge.svg?branch=master
+[ci-url]: https://github.com/abedmurrar/generator/actions/workflows/ci.yml
