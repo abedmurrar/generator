@@ -136,7 +136,7 @@ The fork has two lines, and one generator makes apps on either:
 
 | | `--express 5` (the default) | `--express 6` |
 | --- | --- | --- |
-| What it is | The 5.x line: a drop-in replacement for Express 5.3.0 | The 6.x line: the breaking major, where new work lands first |
+| What it is | The 5.x line: a drop-in replacement for Express 5.3.0 | The 6.x line: the next major, with breaking changes |
 | `express` in package.json | `npm:@abedmurrar/express@^5.4.1` | `npm:@abedmurrar/express@^6.0.0-rc.0` |
 | npm tag | `latest` | `next` while it is in release candidates |
 | Node.js (`engines`) | 22.18 or newer | 24 or newer |
@@ -148,9 +148,10 @@ npx @abedmurrar/express-generator --express 6 my-app    # 6.x
 ```
 
 Pick 5 for an app that has to run on Node.js 22, or that moves from Express 5
-and should keep its behaviour. Pick 6 for a new app on Node.js 24 or newer.
-`^6.0.0-rc.0` takes the later release candidates and then 6.0.0, so the app
-moves to the stable release with `npm update`.
+and should keep its behaviour; new work lands on 5.x first. Pick 6 for a new
+app on Node.js 24 or newer that can take a release candidate. `^6.0.0-rc.0`
+takes the later release candidates and then 6.0.0, so the app moves to the
+stable release with `npm update`.
 
 The generated code is the same for both lines and runs on either. To move an
 app between them later, change the `express` range and `engines` in
