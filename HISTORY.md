@@ -1,6 +1,10 @@
 Unreleased (fork)
 =================
 
+  * `--express <version>` picks the fork's Express line: 5 (the default,
+    `npm:@abedmurrar/express@^5.4.1`, Node.js 22.18 or newer) or 6
+    (`npm:@abedmurrar/express@^6.0.0-rc.0`, Node.js 24 or newer, and
+    `@types/node` 24 with `--ts`); README.md has a table of the two
   * `--view dust` renders with dustjs-linkedin 3 itself, through an engine in
     app.js, in place of adaro, which pins dustjs-linkedin 2.7 and its
     prototype pollution advisory (GHSA-c6rp-wrp9-qr4q); views are compiled
