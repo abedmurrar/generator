@@ -13,9 +13,11 @@ after the express-generator 4.16.1 release.
 
 The apps it generates:
 
-  * depend on [abedmurrar/express](https://github.com/abedmurrar/express) 5
-    under the name `express` (`"express": "npm:@abedmurrar/express@^5.4.1"`),
-    so the code keeps `require('express')`, and run on Node.js 22.18 or newer
+  * depend on [abedmurrar/express](https://github.com/abedmurrar/express)
+    under the name `express`, so the code keeps `require('express')`: its 5.x
+    line by default (`"express": "npm:@abedmurrar/express@^5.4.1"`, Node.js
+    22.18 or newer), or its 6.x line with `--express 6` (Node.js 24 or newer);
+    see [Which Express line](#which-express-line---express)
   * default to pug (jade still works, with a deprecation warning), with
     current versions of every dependency, and `--css sass` on the `sass`
     package
@@ -23,7 +25,6 @@ The apps it generates:
   * can be TypeScript that Node.js runs directly (`--ts`), ES modules
     (`--esm`), a JSON API (`--api`), with tests on `node:test` (`--test`) and
     with a Dockerfile (`--docker`)
-  * can use the fork's 6.x line instead (`--next`)
 
 The generator itself:
 
@@ -92,7 +93,7 @@ This generator can also be further configured with the following command line fl
         --ts             use TypeScript, run by Node.js without a build step (alias: --typescript)
         --test           add tests on node:test
         --docker         add a Dockerfile and .dockerignore
-        --next           use the fork's 6.x line (release candidate, Node.js 24 or later)
+        --express <version>  use the fork's <version>.x line (5|6) (defaults to 5; 6 needs Node.js 24 or later)
         --git            add .gitignore
     -f, --force          force on non-empty directory
     -h, --help           output usage information
@@ -129,15 +130,32 @@ The Dockerfile runs `npm ci --omit=dev`, which needs package-lock.json: run
 `npm install` once before `docker build`. CI builds and runs the images of a
 `--docker` app and a `--ts --docker` app.
 
-### The 6.x line (`--next`)
+### Which Express line (`--express`)
 
-`--next` makes the app depend on the fork's 6.x line, its breaking major,
-which is published as release candidates on npm's `next` tag:
-`"express": "npm:@abedmurrar/express@^6.0.0-rc.0"`, which takes the later
-release candidates and 6.0.0. The app needs Node.js 24 or newer
-(`"engines": { "node": ">=24" }`, and `@types/node` 24 with `--ts`). The
-generated code is the same: it runs on both lines. What changes between them
-is in [MIGRATING-6.md](https://github.com/abedmurrar/express/blob/6.x/MIGRATING-6.md).
+The fork has two lines, and one generator makes apps on either:
+
+| | `--express 5` (the default) | `--express 6` |
+| --- | --- | --- |
+| What it is | The 5.x line: a drop-in replacement for Express 5.3.0 | The 6.x line: the breaking major, where new work lands first |
+| `express` in package.json | `npm:@abedmurrar/express@^5.4.1` | `npm:@abedmurrar/express@^6.0.0-rc.0` |
+| npm tag | `latest` | `next` while it is in release candidates |
+| Node.js (`engines`) | 22.18 or newer | 24 or newer |
+| `@types/node` with `--ts` | 22 | 24 |
+
+```bash
+npx @abedmurrar/express-generator my-app                # 5.x
+npx @abedmurrar/express-generator --express 6 my-app    # 6.x
+```
+
+Pick 5 for an app that has to run on Node.js 22, or that moves from Express 5
+and should keep its behaviour. Pick 6 for a new app on Node.js 24 or newer.
+`^6.0.0-rc.0` takes the later release candidates and then 6.0.0, so the app
+moves to the stable release with `npm update`.
+
+The generated code is the same for both lines and runs on either. To move an
+app between them later, change the `express` range and `engines` in
+package.json, then run `npm install`; what changes between the lines is in
+[MIGRATING-6.md](https://github.com/abedmurrar/express/blob/6.x/MIGRATING-6.md).
 
 ### Sass and Less (`--css sass`, `--css less`)
 

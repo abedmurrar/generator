@@ -12,28 +12,23 @@ const TEMPLATE_DIR = path.join(__dirname, '..', 'templates')
 const VERSION: string = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version
 
 /**
- * The Express the generated apps depend on: abedmurrar/express, under the
- * name `express`, so the apps keep `require('express')` and `import express
- * from 'express'`.
+ * The Express lines `--express <version>` takes, and what an app on each
+ * depends on: abedmurrar/express, under the name `express`, so the apps keep
+ * `require('express')` and `import express from 'express'`; the Node.js
+ * versions the line runs on; and the `@types/node` for `--ts`.
+ *
+ * 5 (the default) is the fork's 5.x line, on npm's `latest` tag; 22.18 is the
+ * first Node.js 22 that runs TypeScript files without a flag. 6 is the fork's
+ * 6.x line, its breaking major, released as release candidates on npm's
+ * `next` tag first (a caret on a prerelease takes the later ones and 6.0.0).
  */
 
-const EXPRESS_VERSION = 'npm:@abedmurrar/express@^5.4.1'
-
-/**
- * With --next: the fork's 6.x line, released as release candidates on npm's
- * `next` tag (a caret on a prerelease takes the later ones and 6.0.0), and
- * the Node.js versions it runs on.
- */
-
-const EXPRESS_NEXT_VERSION = 'npm:@abedmurrar/express@^6.0.0-rc.0'
-const NODE_NEXT_VERSION = '>=24'
-
-/**
- * The Node.js versions the generated apps run on: 22.18 is the first 22.x
- * that runs TypeScript files without a flag.
- */
-
-const NODE_VERSION = '>=22.18'
+const EXPRESS_LINES = {
+  5: { express: 'npm:@abedmurrar/express@^5.4.1', node: '>=22.18', typesNode: '^22.20.8' },
+  6: { express: 'npm:@abedmurrar/express@^6.0.0-rc.0', node: '>=24', typesNode: '^24.19.5' }
+} as const
+type ExpressLine = keyof typeof EXPRESS_LINES
+const DEFAULT_EXPRESS_LINE: ExpressLine = 5
 
 /**
  * The values `--view` and `--css` take.
@@ -52,6 +47,8 @@ interface Options {
   /** unknown options, as they were written */
   '!': string[]
   css: string | boolean
+  // the Express line, as given to --express (true: the default line)
+  express: string | boolean
   view: string | boolean
   api: boolean
   docker: boolean
@@ -62,7 +59,6 @@ interface Options {
   hbs: boolean
   help: boolean
   hogan: boolean
-  next: boolean
   pug: boolean
   test: boolean
   ts: boolean
@@ -79,12 +75,11 @@ type BooleanOption =
   | 'hbs'
   | 'help'
   | 'hogan'
-  | 'next'
   | 'pug'
   | 'test'
   | 'ts'
   | 'version'
-type StringOption = 'css' | 'view'
+type StringOption = 'css' | 'express' | 'view'
 
 const BOOLEAN_OPTIONS: readonly string[] = [
   'api',
@@ -96,13 +91,12 @@ const BOOLEAN_OPTIONS: readonly string[] = [
   'hbs',
   'help',
   'hogan',
-  'next',
   'pug',
   'test',
   'ts',
   'version'
 ]
-const STRING_OPTIONS: readonly string[] = ['css', 'view']
+const STRING_OPTIONS: readonly string[] = ['css', 'express', 'view']
 
 /**
  * Long option names that are other names of an option.
@@ -116,12 +110,12 @@ const PARSE_ARGS_OPTIONS = {
   docker: { type: 'boolean' },
   ejs: { type: 'boolean', short: 'e' },
   esm: { type: 'boolean' },
+  express: { type: 'string' },
   force: { type: 'boolean', short: 'f' },
   git: { type: 'boolean' },
   hbs: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   hogan: { type: 'boolean', short: 'H' },
-  next: { type: 'boolean' },
   pug: { type: 'boolean' },
   test: { type: 'boolean' },
   ts: { type: 'boolean' },
@@ -238,6 +232,9 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   // ES modules import local files by their full name
   const localExt = format === 'cjs' ? '' : ext
   const www = format === 'ts' ? 'bin/www.ts' : 'bin/www'
+  // main() has checked that a given line is one of EXPRESS_LINES
+  const line =
+    EXPRESS_LINES[typeof options.express === 'string' ? (options.express as `${ExpressLine}`) : DEFAULT_EXPRESS_LINE]
 
   // Package
   const pkg: Package = {
@@ -250,11 +247,11 @@ function createApplication(name: string, dir: string, options: Options, done: (c
       dev: `node --watch ./${www}`
     },
     engines: {
-      node: options.next ? NODE_NEXT_VERSION : NODE_VERSION
+      node: line.node
     },
     dependencies: {
       debug: '^4.4.3',
-      express: options.next ? EXPRESS_NEXT_VERSION : EXPRESS_VERSION
+      express: line.express
     }
   }
   // written for --ts only, with the types of the dependencies
@@ -269,7 +266,7 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   if (format === 'ts') {
     pkg.scripts.typecheck = 'tsc'
     devDependencies.typescript = '^7.1.2'
-    devDependencies['@types/node'] = options.next ? '^24.19.5' : '^22.20.8'
+    devDependencies['@types/node'] = line.typesNode
     devDependencies['@types/debug'] = '^4.1.13'
   }
 
@@ -707,6 +704,16 @@ function main(options: Options, done: (code: number) => void): void {
     usage()
     error(unknownEngine('-c, --css <engine>', options.css, CSS_ENGINES))
     done(1)
+  } else if (options.express === '') {
+    usage()
+    error("option `--express <version>' argument missing")
+    done(1)
+  } else if (typeof options.express === 'string' && !Object.hasOwn(EXPRESS_LINES, options.express)) {
+    usage()
+    error(
+      `option \`--express <version>' has an unknown version \`${options.express}'\nuse one of: ${Object.keys(EXPRESS_LINES).join(', ')}`
+    )
+    done(1)
   } else if (conflict) {
     usage()
     error(`option \`--api' cannot be used with \`${conflict}'\nan API app has no views and no css`)
@@ -801,6 +808,7 @@ function parseArguments(argv: string[]): Options {
     _: [],
     '!': [],
     css: true,
+    express: true,
     view: true,
     api: false,
     docker: false,
@@ -811,7 +819,6 @@ function parseArguments(argv: string[]): Options {
     hbs: false,
     help: false,
     hogan: false,
-    next: false,
     pug: false,
     test: false,
     ts: false,
@@ -844,7 +851,7 @@ function parseInto(options: Options, argv: string[]): void {
       const written = negated ? token.name.slice(3) : token.name
       const name = OPTION_ALIASES[written] ?? written
 
-      if (negated && (BOOLEAN_OPTIONS.includes(name) || STRING_OPTIONS.includes(name))) {
+      if (negated && name !== 'express' && (BOOLEAN_OPTIONS.includes(name) || STRING_OPTIONS.includes(name))) {
         options[name as BooleanOption | StringOption] = false
       } else if (negated) {
         options['!'].push(argv[token.index] as string)
@@ -909,7 +916,9 @@ function usage(): void {
   console.log('        --ts             use TypeScript, run by Node.js without a build step (alias: --typescript)')
   console.log('        --test           add tests on node:test')
   console.log('        --docker         add a Dockerfile and .dockerignore')
-  console.log("        --next           use the fork's 6.x line (release candidate, Node.js 24 or later)")
+  console.log(
+    `        --express <version>  use the fork's <version>.x line (${Object.keys(EXPRESS_LINES).join('|')}) (defaults to ${DEFAULT_EXPRESS_LINE}; 6 needs Node.js 24 or later)`
+  )
   console.log('        --git            add .gitignore')
   console.log('    -f, --force          force on non-empty directory')
   console.log('    --version            output the version number')

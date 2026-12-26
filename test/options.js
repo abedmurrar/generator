@@ -279,12 +279,17 @@ describe('express(1) new options', () => {
     install: { npmTest: true, throwingRoute: true, requests: VIEW_REQUESTS, production: VIEW_PRODUCTION_REQUESTS }
   })
 
-  describeApp(['--next'], {
+  describeApp(['--express', '5', '--api'], {
+    files: ['routes', 'routes/users.js', ...JS_APP],
+    scripts: { start: 'node ./bin/www', dev: 'node --watch ./bin/www' }
+  })
+
+  describeApp(['--express', '6'], {
     files: [...PUBLIC, 'public/stylesheets/style.css', ...JS_ROUTES, ...PUG, ...JS_APP],
     scripts: { start: 'node ./bin/www', dev: 'node --watch ./bin/www' }
   })
 
-  describeApp(['--next', '--ts', '--api'], {
+  describeApp(['--express=6', '--ts', '--api'], {
     files: ['routes', 'routes/users.ts', ...TS_APP],
     type: 'module',
     scripts: { start: 'node ./bin/www.ts', dev: 'node --watch ./bin/www.ts', typecheck: 'tsc' },
@@ -505,12 +510,36 @@ describe('express(1) new options', () => {
     }
   })
 
+  describe('bad --express values', () => {
+    const ctx = setupTestEnvironment('express(1) bad --express')
+
+    const bad = [
+      [['--express', '7'], "option `--express <version>' has an unknown version `7'"],
+      [['--express=6.x'], "option `--express <version>' has an unknown version `6.x'"],
+      [['--express', 'next'], "option `--express <version>' has an unknown version `next'"],
+      [['--express'], "option `--express <version>' argument missing"],
+      [['--express', '--git'], "option `--express <version>' argument missing"],
+      [['--no-express'], "unknown option `--no-express'"]
+    ]
+
+    for (const [args, message] of bad) {
+      it(`should reject express ${args.join(' ')}`, async () => {
+        const { code, stdout, stderr } = await runRaw(ctx.dir, args)
+        assert.strictEqual(code, 1)
+        assert.ok(/Usage: express /.test(stdout))
+        assert.ok(stderr.includes(`error: ${message}`), stderr)
+        if (message.includes('unknown version')) assert.ok(stderr.includes('error: use one of: 5, 6'), stderr)
+        assert.deepStrictEqual(fs.readdirSync(ctx.dir), [])
+      })
+    }
+  })
+
   describe('--help', () => {
     const ctx = setupTestEnvironment('express(1) new options --help')
 
     it('should list the new options', async () => {
       const { stdout } = await run(ctx.dir, ['--help'])
-      for (const option of ['--api', '--esm', '--ts', '--typescript', '--test', '--docker']) {
+      for (const option of ['--api', '--esm', '--ts', '--typescript', '--test', '--docker', '--express <version>']) {
         assert.ok(stdout.includes(option), option)
       }
       assert.ok(/\(defaults to pug\)/.test(stdout))
@@ -540,8 +569,8 @@ function describeApp(args, spec) {
       assert.deepStrictEqual(warnings, spec.warnings || [])
     })
 
-    // --next: the fork's 6.x line on Node.js 24+, else 5.x on Node.js 22.18+
-    const next = args.includes('--next')
+    // --express 6: the fork's 6.x line on Node.js 24+, else 5.x on Node.js 22.18+
+    const next = args.some((arg, i) => arg === '--express=6' || (arg === '--express' && args[i + 1] === '6'))
     it(`should have a package.json for the fork's ${next ? '6.x line on Node.js 24+' : '5.x on Node.js 22.18+'}`, () => {
       const pkg = readPackage(ctx.dir)
       assert.strictEqual(pkg.type, spec.type)
