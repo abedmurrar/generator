@@ -1,6 +1,9 @@
 Unreleased (fork)
 =================
 
+5.1.0 / 2026-12-26
+==================
+
   * `--express <version>` picks the fork's Express line: 5 (the default,
     `npm:@abedmurrar/express@^5.4.1`, Node.js 22.18 or newer) or 6
     (`npm:@abedmurrar/express@^6.0.0-rc.0`, Node.js 24 or newer, and
