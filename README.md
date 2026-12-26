@@ -23,6 +23,7 @@ The apps it generates:
   * can be TypeScript that Node.js runs directly (`--ts`), ES modules
     (`--esm`), a JSON API (`--api`), with tests on `node:test` (`--test`) and
     with a Dockerfile (`--docker`)
+  * can use the fork's 6.x line instead (`--next`)
 
 The generator itself:
 
@@ -91,6 +92,7 @@ This generator can also be further configured with the following command line fl
         --ts             use TypeScript, run by Node.js without a build step (alias: --typescript)
         --test           add tests on node:test
         --docker         add a Dockerfile and .dockerignore
+        --next           use the fork's 6.x line (release candidate, Node.js 24 or later)
         --git            add .gitignore
     -f, --force          force on non-empty directory
     -h, --help           output usage information
@@ -126,6 +128,16 @@ modules.d.ts declares the few imported packages that have no types
 The Dockerfile runs `npm ci --omit=dev`, which needs package-lock.json: run
 `npm install` once before `docker build`. CI builds and runs the images of a
 `--docker` app and a `--ts --docker` app.
+
+### The 6.x line (`--next`)
+
+`--next` makes the app depend on the fork's 6.x line, its breaking major,
+which is published as release candidates on npm's `next` tag:
+`"express": "npm:@abedmurrar/express@^6.0.0-rc.0"`, which takes the later
+release candidates and 6.0.0. The app needs Node.js 24 or newer
+(`"engines": { "node": ">=24" }`, and `@types/node` 24 with `--ts`). The
+generated code is the same: it runs on both lines. What changes between them
+is in [MIGRATING-6.md](https://github.com/abedmurrar/express/blob/6.x/MIGRATING-6.md).
 
 ### Sass and Less (`--css sass`, `--css less`)
 

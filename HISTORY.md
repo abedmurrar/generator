@@ -1,6 +1,9 @@
 Unreleased (fork)
 =================
 
+  * `--next` generates an app on the fork's 6.x line
+    (`npm:@abedmurrar/express@^6.0.0-rc.0`, Node.js 24 or newer, and
+    `@types/node` 24 with `--ts`)
   * `--view dust` renders with dustjs-linkedin 3 itself, through an engine in
     app.js, in place of adaro, which pins dustjs-linkedin 2.7 and its
     prototype pollution advisory (GHSA-c6rp-wrp9-qr4q); views are compiled

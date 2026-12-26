@@ -279,6 +279,19 @@ describe('express(1) new options', () => {
     install: { npmTest: true, throwingRoute: true, requests: VIEW_REQUESTS, production: VIEW_PRODUCTION_REQUESTS }
   })
 
+  describeApp(['--next'], {
+    files: [...PUBLIC, 'public/stylesheets/style.css', ...JS_ROUTES, ...PUG, ...JS_APP],
+    scripts: { start: 'node ./bin/www', dev: 'node --watch ./bin/www' }
+  })
+
+  describeApp(['--next', '--ts', '--api'], {
+    files: ['routes', 'routes/users.ts', ...TS_APP],
+    type: 'module',
+    scripts: { start: 'node ./bin/www.ts', dev: 'node --watch ./bin/www.ts', typecheck: 'tsc' },
+    devDependencies: [...TS_TYPES, '@types/http-errors'],
+    typesNode: '^24.19.5'
+  })
+
   describeApp(['--docker'], {
     files: [...PUBLIC, 'public/stylesheets/style.css', ...JS_ROUTES, ...PUG, ...JS_APP, 'Dockerfile', '.dockerignore'],
     scripts: { start: 'node ./bin/www', dev: 'node --watch ./bin/www' },
@@ -527,12 +540,18 @@ function describeApp(args, spec) {
       assert.deepStrictEqual(warnings, spec.warnings || [])
     })
 
-    it('should have a package.json for Express 5 on Node.js 22.18+', () => {
+    // --next: the fork's 6.x line on Node.js 24+, else 5.x on Node.js 22.18+
+    const next = args.includes('--next')
+    it(`should have a package.json for the fork's ${next ? '6.x line on Node.js 24+' : '5.x on Node.js 22.18+'}`, () => {
       const pkg = readPackage(ctx.dir)
       assert.strictEqual(pkg.type, spec.type)
       assert.deepStrictEqual(pkg.scripts, spec.scripts)
-      assert.deepStrictEqual(pkg.engines, { node: '>=22.18' })
-      assert.strictEqual(pkg.dependencies.express, 'npm:@abedmurrar/express@^5.4.1')
+      assert.deepStrictEqual(pkg.engines, { node: next ? '>=24' : '>=22.18' })
+      assert.strictEqual(
+        pkg.dependencies.express,
+        next ? 'npm:@abedmurrar/express@^6.0.0-rc.0' : 'npm:@abedmurrar/express@^5.4.1'
+      )
+      if (spec.typesNode) assert.strictEqual(pkg.devDependencies['@types/node'], spec.typesNode)
       if (spec.dependencies) {
         assert.deepStrictEqual(Object.keys(pkg.dependencies), spec.dependencies)
       }

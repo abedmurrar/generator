@@ -20,6 +20,15 @@ const VERSION: string = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'p
 const EXPRESS_VERSION = 'npm:@abedmurrar/express@^5.4.1'
 
 /**
+ * With --next: the fork's 6.x line, released as release candidates on npm's
+ * `next` tag (a caret on a prerelease takes the later ones and 6.0.0), and
+ * the Node.js versions it runs on.
+ */
+
+const EXPRESS_NEXT_VERSION = 'npm:@abedmurrar/express@^6.0.0-rc.0'
+const NODE_NEXT_VERSION = '>=24'
+
+/**
  * The Node.js versions the generated apps run on: 22.18 is the first 22.x
  * that runs TypeScript files without a flag.
  */
@@ -53,6 +62,7 @@ interface Options {
   hbs: boolean
   help: boolean
   hogan: boolean
+  next: boolean
   pug: boolean
   test: boolean
   ts: boolean
@@ -69,6 +79,7 @@ type BooleanOption =
   | 'hbs'
   | 'help'
   | 'hogan'
+  | 'next'
   | 'pug'
   | 'test'
   | 'ts'
@@ -85,6 +96,7 @@ const BOOLEAN_OPTIONS: readonly string[] = [
   'hbs',
   'help',
   'hogan',
+  'next',
   'pug',
   'test',
   'ts',
@@ -109,6 +121,7 @@ const PARSE_ARGS_OPTIONS = {
   hbs: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   hogan: { type: 'boolean', short: 'H' },
+  next: { type: 'boolean' },
   pug: { type: 'boolean' },
   test: { type: 'boolean' },
   ts: { type: 'boolean' },
@@ -237,11 +250,11 @@ function createApplication(name: string, dir: string, options: Options, done: (c
       dev: `node --watch ./${www}`
     },
     engines: {
-      node: NODE_VERSION
+      node: options.next ? NODE_NEXT_VERSION : NODE_VERSION
     },
     dependencies: {
       debug: '^4.4.3',
-      express: EXPRESS_VERSION
+      express: options.next ? EXPRESS_NEXT_VERSION : EXPRESS_VERSION
     }
   }
   // written for --ts only, with the types of the dependencies
@@ -256,7 +269,7 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   if (format === 'ts') {
     pkg.scripts.typecheck = 'tsc'
     devDependencies.typescript = '^7.1.2'
-    devDependencies['@types/node'] = '^22.20.8'
+    devDependencies['@types/node'] = options.next ? '^24.19.5' : '^22.20.8'
     devDependencies['@types/debug'] = '^4.1.13'
   }
 
@@ -798,6 +811,7 @@ function parseArguments(argv: string[]): Options {
     hbs: false,
     help: false,
     hogan: false,
+    next: false,
     pug: false,
     test: false,
     ts: false,
@@ -895,6 +909,7 @@ function usage(): void {
   console.log('        --ts             use TypeScript, run by Node.js without a build step (alias: --typescript)')
   console.log('        --test           add tests on node:test')
   console.log('        --docker         add a Dockerfile and .dockerignore')
+  console.log("        --next           use the fork's 6.x line (release candidate, Node.js 24 or later)")
   console.log('        --git            add .gitignore')
   console.log('    -f, --force          force on non-empty directory')
   console.log('    --version            output the version number')
