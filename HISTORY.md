@@ -10,8 +10,9 @@ Unreleased (fork)
   * New apps ask for Express `^5.5.19`, or `^6.0.0-rc.10` with `--express 6`,
     the first versions with both security fixes of 2026-12-31: long `Accept`
     headers can't keep up to 194 MB in use (GHSA-pp8h-7664-992r), and a second
-    body parser doesn't read what comes after a compressed body. The old ranges
-    took these versions too, but also allowed the ones before them
+    body parser doesn't read what comes after a compressed body
+    (GHSA-2765-xj8x-cc8p). The old ranges took these versions too, but also
+    allowed the ones before them
 
 5.1.0 / 2026-12-26
 ==================
