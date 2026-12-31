@@ -76,6 +76,11 @@ app.get('/stylesheets/style.css', async function (req, res) {
 app.use(<%= mount.path %>, <%- mount.code %>);
 <% }); -%>
 
+<% if (files) { -%>
+// files in public/, for a request no route has answered
+app.use(<%- files %>);
+
+<% } -%>
 <% if (errors) { -%>
 // catch 404 and forward to error handler
 app.use(function (req, res, next) {

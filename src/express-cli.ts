@@ -290,6 +290,7 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   app.locals.sass = false
   app.locals.less = false
   app.locals.dust = false
+  app.locals.files = false
 
   // Request logger
   imports.push({ name: 'logger', module: 'morgan' })
@@ -478,9 +479,13 @@ function createApplication(name: string, dir: string, options: Options, done: (c
   }
   app.locals.view = view
 
-  // Static files
+  // Static files: after the routes, which then don't wait for a look at the
+  // disk. Without views the home page is a file, and has to come before the
+  // index route
   if (!options.api) {
-    uses.push(`express.static(path.join(${dirname}, 'public'))`)
+    const files = `express.static(path.join(${dirname}, 'public'))`
+    if (view) app.locals.files = files
+    else uses.push(files)
   }
 
   if (options.git) {
