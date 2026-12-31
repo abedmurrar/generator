@@ -534,6 +534,34 @@ describe('express(1) new options', () => {
     }
   })
 
+  describe('the order of the routes and the public files', () => {
+    const ctx = setupTestEnvironment('files-order')
+
+    for (const [args, file, filesLast] of [
+      [['--view=pug'], 'app.js', true],
+      [['--view=ejs', '--esm', '--css=less'], 'app.js', true],
+      [['--view=hbs', '--ts'], 'app.ts', true],
+      // the home page is a file, and the index route has the same path
+      [['--no-view'], 'app.js', false]
+    ]) {
+      it(`should look for files ${filesLast ? 'after' : 'before'} the routes with ${args.join(' ')}`, async () => {
+        const dir = path.join(ctx.dir, args.join(''))
+        await run(ctx.dir, [...args, dir])
+        const code = fs.readFileSync(path.join(dir, file), 'utf8')
+        const [files, index, users] = ['express.static(', "app.use('/', indexRouter)", "app.use('/users', "].map(
+          (text) => {
+            assert.strictEqual(code.split(text).length, 2, `${text} once`)
+            return code.indexOf(text)
+          }
+        )
+        assert.strictEqual(files > users, filesLast)
+        assert.strictEqual(files > index, filesLast)
+        // and before the 404
+        if (filesLast) assert.ok(files < code.indexOf('createError(404)'))
+      })
+    }
+  })
+
   describe('--help', () => {
     const ctx = setupTestEnvironment('express(1) new options --help')
 

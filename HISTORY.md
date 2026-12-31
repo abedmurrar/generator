@@ -1,6 +1,13 @@
 Unreleased (fork)
 =================
 
+  * Apps with a view engine look for files in `public/` after the routes, not
+    before them. `express.static()` looks on the disk for every `GET` that
+    gets to it, so each request to a route waited for that too; a small JSON
+    answer takes twice the CPU time then. A route now wins over a file with
+    the same path. `--no-view` apps keep the files first, as their home page is
+    a file
+
 5.1.0 / 2026-12-26
 ==================
 
