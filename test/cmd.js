@@ -72,7 +72,7 @@ describe('express(1)', () => {
           '  "dependencies": {\n' +
           '    "cookie-parser": "^1.4.7",\n' +
           '    "debug": "^4.4.3",\n' +
-          '    "express": "npm:@abedmurrar/express@^5.4.1",\n' +
+          '    "express": "npm:@abedmurrar/express@^5.5.19",\n' +
           '    "http-errors": "^2.0.1",\n' +
           '    "morgan": "^1.12.1",\n' +
           '    "pug": "^3.0.4"\n' +

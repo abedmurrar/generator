@@ -606,7 +606,7 @@ function describeApp(args, spec) {
       assert.deepStrictEqual(pkg.engines, { node: next ? '>=24' : '>=22.18' })
       assert.strictEqual(
         pkg.dependencies.express,
-        next ? 'npm:@abedmurrar/express@^6.0.0-rc.0' : 'npm:@abedmurrar/express@^5.4.1'
+        next ? 'npm:@abedmurrar/express@^6.0.0-rc.10' : 'npm:@abedmurrar/express@^5.5.19'
       )
       if (spec.typesNode) assert.strictEqual(pkg.devDependencies['@types/node'], spec.typesNode)
       if (spec.dependencies) {

@@ -24,8 +24,8 @@ const VERSION: string = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'p
  */
 
 const EXPRESS_LINES = {
-  5: { express: 'npm:@abedmurrar/express@^5.4.1', node: '>=22.18', typesNode: '^22.20.8' },
-  6: { express: 'npm:@abedmurrar/express@^6.0.0-rc.0', node: '>=24', typesNode: '^24.19.5' }
+  5: { express: 'npm:@abedmurrar/express@^5.5.19', node: '>=22.18', typesNode: '^22.20.8' },
+  6: { express: 'npm:@abedmurrar/express@^6.0.0-rc.10', node: '>=24', typesNode: '^24.19.5' }
 } as const
 type ExpressLine = keyof typeof EXPRESS_LINES
 const DEFAULT_EXPRESS_LINE: ExpressLine = 5
