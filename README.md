@@ -15,7 +15,7 @@ The apps it generates:
 
   * depend on [abedmurrar/express](https://github.com/abedmurrar/express)
     under the name `express`, so the code keeps `require('express')`: its 5.x
-    line by default (`"express": "npm:@abedmurrar/express@^5.4.1"`, Node.js
+    line by default (`"express": "npm:@abedmurrar/express@^5.5.19"`, Node.js
     22.18 or newer), or its 6.x line with `--express 6` (Node.js 24 or newer);
     see [Which Express line](#which-express-line---express)
   * default to pug (jade still works, with a deprecation warning), with
@@ -137,7 +137,7 @@ The fork has two lines, and one generator makes apps on either:
 | | `--express 5` (the default) | `--express 6` |
 | --- | --- | --- |
 | What it is | The 5.x line: a drop-in replacement for Express 5.3.0 | The 6.x line: the next major, with breaking changes |
-| `express` in package.json | `npm:@abedmurrar/express@^5.4.1` | `npm:@abedmurrar/express@^6.0.0-rc.0` |
+| `express` in package.json | `npm:@abedmurrar/express@^5.5.19` | `npm:@abedmurrar/express@^6.0.0-rc.10` |
 | npm tag | `latest` | `next` while it is in release candidates |
 | Node.js (`engines`) | 22.18 or newer | 24 or newer |
 | `@types/node` with `--ts` | 22 | 24 |
@@ -149,7 +149,7 @@ npx @abedmurrar/express-generator --express 6 my-app    # 6.x
 
 Pick 5 for an app that has to run on Node.js 22, or that moves from Express 5
 and should keep its behaviour; new work lands on 5.x first. Pick 6 for a new
-app on Node.js 24 or newer that can take a release candidate. `^6.0.0-rc.0`
+app on Node.js 24 or newer that can take a release candidate. `^6.0.0-rc.10`
 takes the later release candidates and then 6.0.0, so the app moves to the
 stable release with `npm update`.
 
