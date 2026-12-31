@@ -1,6 +1,9 @@
 Unreleased (fork)
 =================
 
+5.2.0 / 2026-12-31
+==================
+
   * Apps with a view engine look for files in `public/` after the routes, not
     before them. `express.static()` looks on the disk for every `GET` that
     gets to it, so each request to a route waited for that too; a small JSON
